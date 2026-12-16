@@ -971,6 +971,7 @@ function TextEditor<T extends DataGridRow>({
   // 13.043478 is not rounded to 13.04 just by being looked at.
   const raw = editorText(value, column);
   const [draft, setDraft] = React.useState(raw);
+  const [typed, setTyped] = React.useState(false);
 
   /**
    * Set by Escape so the blur it causes does not commit.
@@ -981,9 +982,11 @@ function TextEditor<T extends DataGridRow>({
    */
   const cancelledRef = React.useRef(false);
 
-  // Re-sync from props whenever the cell is not being typed into, so an edit
-  // made elsewhere — an import, a fill, a bulk update — shows up here.
-  if (!focused && draft !== raw) setDraft(raw);
+  // Re-sync from props until something is typed, so an edit made elsewhere — an
+  // import, a fill, a bulk update — shows up here. Focus alone must not stop it:
+  // tabbing out of a cell that recalculates this one focuses it in the same
+  // update the new value arrives in.
+  if (!typed && draft !== raw) setDraft(raw);
 
   const display = numeric && !focused && raw !== '' ? formatCellValue(value, column, row) : draft;
 
@@ -1011,19 +1014,22 @@ function TextEditor<T extends DataGridRow>({
           return;
         }
         setDraft(next);
+        setTyped(true);
       }}
       onBlur={(e) => {
         setFocused(false);
+        setTyped(false);
         if (cancelledRef.current) {
           cancelledRef.current = false;
           setDraft(raw);
           return;
         }
-        commit(e.currentTarget.value);
+        // Passing through a cell is not an edit of it.
+        if (typed) commit(e.currentTarget.value);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
-          commit(e.currentTarget.value);
+          // The blur commits.
           e.currentTarget.blur();
         } else if (e.key === 'Escape') {
           cancelledRef.current = true;

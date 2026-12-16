@@ -2,6 +2,49 @@
 
 > Version format: `YYYY.M.DD` (e.g., `2026.8.30` = August 30, 2026)
 
+## Unreleased
+
+**DataGrid groups** (enhancements F1–F6, so DataGrid can replace ProductQuoteGrid's Task → Group grid)
+
+- ✨ **`getGroupSortValue(ctx)`** orders the bands at every level by a value per band (a stored
+  task number at depth 0, the group name at depth 1), whatever the rows are sorted by. Numbers
+  compare as numbers, text through the collator, null last. It takes precedence over a sort on the
+  grouping column.
+- ✨ **Drag group banners.** `reorderableGroups` (`true`, or per depth) puts a grip on each banner.
+  The drop goes to `onGroupReorder` with `fromIndex`/`toIndex`, the neighbouring bands' values
+  (`before`/`after`, for a midpoint sort number) and, when an inner band is dropped into another
+  outer band, `toParentPath`. Dropping on a banner one level up moves into it, including a collapsed
+  or empty one. The grid reorders nothing itself.
+- ✨ **`extraGroups`** shows outermost bands that no row holds yet, such as a task just added. They
+  are placed by `getGroupSortValue` (otherwise last), take row drops, are hidden while filtering,
+  get no subtotal, and are flagged `ctx.empty` in the group hooks.
+- ✨ **Total labels.** Subtotal rows are now labelled `{group} ({count})` by default, spanning the
+  leading columns up to the first subtotalled one; `renderSubtotalLabel(ctx)` replaces the label
+  (return null for none). `renderFooterLabel` does the same for the footer, which stays unlabelled
+  by default.
+- ✨ **`footerScope: 'all'`** totals every row whatever the filters, for a footer that is the
+  document's total. The default, `filtered`, is unchanged.
+- ✨ **`isRowReadOnly(row, rowId)`** locks a whole row: its editors, Tab, the fill handle and
+  `cellContextMenu`'s `readOnly`. The row still takes clicks and right-clicks, so a deleted row can
+  be restored from its menu.
+- ✨ **`getGroupStyle(ctx)`** colours a group banner (`background`, `accent`, `color`, `opacity`),
+  by level or per group, e.g. task banners in one colour and the groups inside them in another.
+- A group checkbox keeps selecting every row in its band, collapsed or not (decided, F12).
+
+**DataGrid fixes**
+
+- 🐛 A row now moves to its new group, and re-sorts and re-filters, as soon as `getCellValue`
+  changes, not only when `data` does. TanStack caches each cell's value on the row, so a value
+  layered on by `getCellValue` (an unsaved edit, or a group the row was just moved to) stayed on
+  the old value until the next data change. The grid now rebuilds its rows whenever
+  `getCellValue` changes, so keep it stable (`useCallback`) between renders.
+- 🐛 Tabbing out of a cell that recalculates the next one (GP % → Sell) no longer leaves the next
+  cell on its old value, nor writes that old value back when the cell is left untouched. A focused
+  text or number cell now follows its value until something is typed, commits only if something
+  was, and keeps its value selected when reached by keyboard.
+- 🐛 The fill handle sits on the corner of the active cell's outline. It was 1px above it, inside the
+  cell's bottom gridline.
+
 ## 2026.11.12
 
 **DataGrid fill handle**

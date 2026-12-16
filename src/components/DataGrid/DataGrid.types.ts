@@ -580,6 +580,76 @@ export interface DataGridRowMove<T extends DataGridRow = DataGridRow> {
   droppedOnGroupHeader: boolean;
 }
 
+/** Group values from the outermost band down, as in {@link DataGridRowMove.toGroup}. */
+export type DataGridGroupPath = Array<{ columnKey: string; value: unknown }>;
+
+/** What `getGroupSortValue` is handed about one band. */
+export interface DataGridGroupSortContext<T extends DataGridRow = DataGridRow> {
+  /** The column this level groups on. */
+  columnKey: string;
+  value: unknown;
+  /** 0 for the outermost band. */
+  depth: number;
+  /** The data rows in the group, after filtering. Empty for an {@link DataGridExtraGroup}. */
+  rows: T[];
+}
+
+/**
+ * A group banner shown although no row holds its value — a task just added
+ * and not yet given any lines, say.
+ *
+ * Only the outermost level is supported for now. Dropping rows on the banner
+ * reports it in `onRowReorder`'s `toGroup`, after which the rows carry the
+ * value and the group is an ordinary one; the entry can then be dropped.
+ * Hidden while a column filter or the search is active, since no row in it can
+ * match.
+ */
+export interface DataGridExtraGroup {
+  /** The value the outermost grouping column would hold for rows in this group. */
+  value: unknown;
+  /**
+   * Reserved for empty groups at deeper levels: the values of the bands above.
+   * Must be empty or omitted today.
+   */
+  path?: DataGridGroupPath;
+}
+
+/** Result of dragging a group banner. */
+export interface DataGridGroupMove<T extends DataGridRow = DataGridRow> {
+  /** The column the dragged band groups on. */
+  columnKey: string;
+  /** The dragged band's value. */
+  value: unknown;
+  depth: number;
+  /** The dragged band's own path, outermost first, ending with itself. */
+  path: DataGridGroupPath;
+  /** Its position among its siblings before the drag. */
+  fromIndex: number;
+  /** Its position among its siblings after the drag — in the new parent, when it changed. */
+  toIndex: number;
+  /**
+   * The values of the sibling bands it now sits between, or null at either end.
+   * Enough to give the band a sort number halfway between its neighbours.
+   */
+  before: unknown | null;
+  after: unknown | null;
+  /**
+   * Set only when an inner band was dropped into a different outer band: that
+   * band's path. Null for a reorder within the same parent.
+   */
+  toParentPath: DataGridGroupPath | null;
+  /** The data rows in the dragged band, after filtering. */
+  rows: T[];
+  rowIds: string[];
+}
+
+/** What the subtotal and footer label hooks are handed. */
+export interface DataGridSummaryLabelContext<T extends DataGridRow = DataGridRow> {
+  /** Rows the totals were taken over, honouring `includeInSummary`. */
+  rows: T[];
+  count: number;
+}
+
 /** A group banner, as handed to the group hooks. */
 export interface DataGridGroupContext<T extends DataGridRow = DataGridRow> {
   value: unknown;
@@ -599,8 +669,13 @@ export interface DataGridGroupContext<T extends DataGridRow = DataGridRow> {
   expanded: boolean;
   toggle: () => void;
   selection: 'none' | 'some' | 'all';
-  /** Select every row in the group, or clear them if all already are. */
+  /**
+   * Select every row in the group, or clear them if all already are. Rows in a
+   * collapsed group are included: ticking a band selects the band.
+   */
   toggleSelection: () => void;
+  /** True for a banner from {@link DataGridProps.extraGroups} that no row holds yet. */
+  empty: boolean;
 }
 
 /** A saved column layout, as read by `getLayout` and written by `applyLayout`. */
@@ -804,6 +879,14 @@ interface DataGridOwnProps<T extends DataGridRow = DataGridRow> {
    * when {@link groupSelection} is on, stay the grid's.
    */
   renderGroupHeader?: (ctx: DataGridGroupContext<T>) => React.ReactNode;
+  /**
+   * Colours a group banner: `background`, `accent` (the bar down its leading
+   * edge), `color` for its text, and `opacity`. Return nothing for the default
+   * look. Decide by `ctx.depth` to tell levels apart (tasks one colour, the
+   * groups inside them another) or by `ctx.value` for a colour per group.
+   * Values are CSS, and are meant to be Fluent tokens so dark theme follows.
+   */
+  getGroupStyle?: (ctx: DataGridGroupContext<T>) => DataGridRowStateStyle | null | undefined;
   /** Commands offered when a group banner is right-clicked. */
   groupContextMenu?: (ctx: DataGridGroupContext<T>) => CommandBarItem[] | null;
   /**
@@ -837,10 +920,59 @@ interface DataGridOwnProps<T extends DataGridRow = DataGridRow> {
    */
   groupSubtotalLevels?: 'all' | 'innermost';
   /**
+   * The label on a subtotal row. It goes in the first data column and spans
+   * every column up to the first visible one that is subtotalled; where that is
+   * the first column, there is no room and no label. Defaults to the group's
+   * label and count. Return null for none. `ctx.count` honours
+   * `includeInSummary`, as the totals beside it do.
+   */
+  renderSubtotalLabel?: (ctx: DataGridGroupContext<T>) => React.ReactNode;
+  /**
+   * The label on the footer row, placed and spanned as on a subtotal row up to
+   * the first column with a `summary`. None by default.
+   */
+  renderFooterLabel?: (ctx: DataGridSummaryLabelContext<T>) => React.ReactNode;
+  /**
+   * Which rows the footer totals. `filtered` (the default) totals every row the
+   * filters and search leave in, collapsed groups included. `all` ignores the
+   * filters, for a footer that is the document's total whatever is on screen.
+   * Subtotals always follow the filter.
+   */
+  footerScope?: 'filtered' | 'all';
+  /**
    * Leave rows out of the footer, subtotals and group counts while still
    * rendering them — rows marked for deletion, say.
    */
   includeInSummary?: (row: T, rowId: string) => boolean;
+  /**
+   * The order of the bands at each level, by a value this returns for each —
+   * a stored sort number for tasks, the name for groups inside them. Numbers
+   * compare as numbers, anything else as text; null and undefined go last.
+   * Takes precedence over a sort on the grouping column. Without it, bands keep
+   * TanStack's order: the sort on the grouping column, or first appearance.
+   */
+  getGroupSortValue?: (ctx: DataGridGroupSortContext<T>) => unknown;
+  /**
+   * Outermost bands to show although no row holds their value yet. Placed by
+   * {@link getGroupSortValue} where given, otherwise after the others. See
+   * {@link DataGridExtraGroup}.
+   */
+  extraGroups?: DataGridExtraGroup[];
+  /**
+   * Drag a group banner, by the grip at its start, to reorder it among its
+   * siblings or — for an inner band — drop it into another outer band. `true`
+   * enables every level; a function decides per depth. The drop is reported to
+   * {@link onGroupReorder}; the grid does not reorder anything itself, so
+   * bands move once the consumer's {@link getGroupSortValue} or data says so.
+   */
+  reorderableGroups?: boolean | ((depth: number) => boolean);
+  onGroupReorder?: (move: DataGridGroupMove<T>) => void;
+  /**
+   * Makes a whole row read-only — every cell, the fill handle and Tab — without
+   * each column checking for it. The row still takes clicks, right-clicks and
+   * tooltips, so a deleted row can still be restored from its menu.
+   */
+  isRowReadOnly?: (row: T, rowId: string) => boolean;
 
   // ── Column layout ────────────────────────────────────────────────────────
 
@@ -916,7 +1048,7 @@ interface DataGridOwnProps<T extends DataGridRow = DataGridRow> {
   statusBar?: boolean;
   /** Extra content appended to the status bar. */
   statusBarExtra?: React.ReactNode;
-  /** Show a footer row of column aggregates. Defaults to true when any column has `summary`. */
+  /** Show a footer row of column aggregates. Defaults to true when any column has `summary`. See also `footerScope`. */
   footerSummary?: boolean;
   /** Replaces the body while true. */
   loading?: boolean;

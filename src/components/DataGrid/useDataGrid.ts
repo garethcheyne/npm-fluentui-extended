@@ -520,8 +520,25 @@ export function useDataGrid<T extends DataGridRow>(
     [setSorting, onSortingChange],
   );
 
+  /**
+   * The rows TanStack builds from, re-issued whenever the effective values change.
+   *
+   * TanStack builds its rows only when `data` changes, and caches each cell's
+   * value on the row. A `getCellValue` that changes without `data` changing — an
+   * unsaved edit layered over the stored row, or a value derived from state
+   * outside the row, such as a group the row has just been moved to — would
+   * otherwise leave sorting, filtering and grouping on the old value until the
+   * next data change. A new array of the same row objects makes TanStack rebuild
+   * its rows; row ids and selection are unaffected.
+   */
+  const tableData = React.useMemo(
+    () => data.slice(),
+    // biome-ignore lint/correctness/useExhaustiveDependencies: readValue is the trigger, not an input.
+    [data, readValue],
+  );
+
   const table = useReactTable<T>({
-    data,
+    data: tableData,
     columns: columnDefs,
     state: {
       columnOrder: effectiveOrder,

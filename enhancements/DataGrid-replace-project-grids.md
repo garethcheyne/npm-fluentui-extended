@@ -1,6 +1,6 @@
 # DataGrid: enhancements needed to replace the project grids
 
-**Status:** mostly built; open questions reviewed, follow-ups proposed · **Written:** 2026-09-16 · **Updated:** 2026-09-16 · **Component:** `src/components/DataGrid` (unreleased)
+**Status:** built; blocking follow-ups F1–F6 done, Q1/Q2/Q3/Q6/F12 signed off · **Written:** 2026-09-16 · **Updated:** 2026-12-03 · **Component:** `src/components/DataGrid` (unreleased)
 
 ## Goal
 
@@ -26,11 +26,11 @@ Each item now carries a status. Where what was built differs from the original p
 | 1 | Custom cell states and colours | needed | needed | S | ✅ Done |
 | 2 | Cell tooltip hook | needed | needed | S | ✅ Done |
 | 3 | Several row states at once, plus `deleted` / `placeholder` | needed | needed | S–M | ✅ Done (see Q1) |
-| 4 | Group header slot and actions | nice to have | needed | M | 🟡 Partly done: group reordering not built (Q2) |
+| 4 | Group header slot and actions | nice to have | needed | M | ✅ Done, group reordering in F1/F2 |
 | 5 | Spreadsheet keyboard editing | nice to have | needed | M | ✅ Done (see Q5) |
 | 6 | Row drag reports the target group | — | needed | S | ✅ Done, not yet checked in a browser |
-| 7 | Empty groups | — | needed | M | ⏳ Not started (Q3) |
-| 8 | Custom subtotal/footer calculations | — | needed | S | 🟡 Partly done: subtotal label span not built (Q6) |
+| 7 | Empty groups | — | needed | M | ✅ Done (F3) |
+| 8 | Custom subtotal/footer calculations | — | needed | S | ✅ Done, labels and footer scope in F4/F5 |
 | 9 | App-controlled column visibility and named views | — | needed | M | ✅ Done, including the `persist.scope` bug |
 | 10 | Row indicator badge, editable-field hint, row flash | — | needed | S | ✅ Done |
 | 11 | Toolbar search slot | needed | — | S | ✅ Done |
@@ -41,32 +41,40 @@ The original order said ProductQuoteGrid could switch over after steps 1–3. Th
 
 1. Items 1–3, plus the `persist.scope` fix from item 9. Small, and needed by both grids. After this step **PriceListGrid can switch over** (once released). — ✅ built
 2. Item 5. The biggest risk for ProductQuoteGrid users, who rely on this keyboard behaviour today. — ✅ built
-3. Items 4, 6 and 7. One piece of work on how group rows are built and dragged. — 🟡 item 7 and group reordering remain
-4. Items 8, 9 and 10. All needed by ProductQuoteGrid. — 🟡 subtotal label span remains
+3. Items 4, 6 and 7. One piece of work on how group rows are built and dragged. — ✅ built (F1–F3)
+4. Items 8, 9 and 10. All needed by ProductQuoteGrid. — ✅ built (F4–F6)
 5. Item 11. — ✅ built
 
-**ProductQuoteGrid can switch over** once item 7, group reordering (Q2) and the subtotal label (Q6) are resolved, or once those are agreed to be things users can live without for a while.
+**ProductQuoteGrid can switch over** now that F1–F6 are built (2026-12-03, unreleased). The first step is a local trial against the built package, behind a flag, before a release.
 
 **Not yet verified:** everything above is covered by unit and render tests (`DataGrid.states.test.ts`, `DataGrid.enhancements.test.tsx`), but not in a browser or the test harness. Row drag onto a group header (item 6) is the part most worth checking by hand, since dnd-kit cannot be driven in jsdom.
 
 ## Follow-up work
 
-The suggested answers in [Open questions](#open-questions) imply the changes below. None is built yet. Each needs its question signed off first; the order is the suggested build order.
+The suggested answers in [Open questions](#open-questions) imply the changes below. The order is the suggested build order.
+
+**Signed off 2026-12-03:** the suggested answers to Q1 (`isRowReadOnly`), Q2 (per-level group sort, one `onGroupReorder` event with `toParentPath`, grip on the banner), Q3 (`extraGroups`, one level, sorted position, hidden under a filter) and Q6 (both label slots, `footerScope`). F12: a group checkbox selects every row in the band, collapsed or not; no change.
+
+**Built 2026-12-03 (unreleased):** F1–F6, tested in `DataGrid.groupWork.test.tsx`. Differences from the proposal:
+- F2's event also carries `path`, `fromIndex`, `rows` and `rowIds`. A drop on the dragged band's own parent banner moves it to the front; on another parent's banner, to the end. Empty bands from F3 have no grip.
+- F4: `renderSubtotalLabel` takes the ordinary `DataGridGroupContext`, whose `count` already honours `includeInSummary`. Subtotal rows are labelled by default (`{label} ({count})`), which changes their look for existing consumers; return null to opt out.
+- F5: the collapsed-groups part was already fixed (the footer reads the filtered row model, not the rows on screen); only `footerScope` was added.
+- Dragging bands has not been checked in a browser yet, for the same reason as item 6.
 
 | # | Change | From | Size | Blocks ProductQuoteGrid? |
 |---|---|---|---|---|
-| F1 | `getGroupSortValue(ctx)`, a per-level sort for groups | Q2 | S | Yes — needed by F2 and F3 |
-| F2 | Group reordering: `reorderableGroups: boolean \| ((depth) => boolean)`, grip on the banner, `onGroupReorder({ columnKey, value, depth, toIndex, before, after, toParentPath })` | Q2 | M | Yes |
-| F3 | Empty groups: `extraGroups`, one level, placed by F1's sort, hidden under a filter | Q3, item 7 | M | Yes |
-| F4 | Subtotal and footer labels: `renderSubtotalLabel(ctx)` spanning up to the first visible column with a `summary`; `renderFooterLabel`, blank by default | Q6, item 8 | S–M | Yes |
-| F5 | Footer rows: include rows in collapsed groups (a bug, see item 8), and add `footerScope: 'filtered' \| 'all'` | Q6, item 8 | S | Yes — ProductQuoteGrid's footer ignores the filter |
-| F6 | `isRowReadOnly(row, rowId)` | Q1, item 3 | S | Yes |
+| F1 | ✅ `getGroupSortValue(ctx)`, a per-level sort for groups | Q2 | S | Yes — needed by F2 and F3 |
+| F2 | ✅ Group reordering: `reorderableGroups: boolean \| ((depth) => boolean)`, grip on the banner, `onGroupReorder({ columnKey, value, depth, toIndex, before, after, toParentPath })` | Q2 | M | Yes |
+| F3 | ✅ Empty groups: `extraGroups`, one level, placed by F1's sort, hidden under a filter | Q3, item 7 | M | Yes |
+| F4 | ✅ Subtotal and footer labels: `renderSubtotalLabel(ctx)` spanning up to the first visible column with a `summary`; `renderFooterLabel`, blank by default | Q6, item 8 | S–M | Yes |
+| F5 | ✅ Footer rows: include rows in collapsed groups (a bug, see item 8), and add `footerScope: 'filtered' \| 'all'` | Q6, item 8 | S | Yes — ProductQuoteGrid's footer ignores the filter |
+| F6 | ✅ `isRowReadOnly(row, rowId)` | Q1, item 3 | S | Yes |
 | F7 | `ctx.summaries` for function summaries, so a GP% total can read the group's other totals | Q7, item 8 | S | No — re-summing in the function works |
 | F8 | Double-click on the group label only, not the whole banner | Q4, item 4 | S | No |
 | F9 | Editable hint: 1px `colorBrandBackgroundStatic` underline across the whole cell; same token as `accent-color` for checkboxes in the grid | Q9, item 10 | S | No |
 | F10 | `forceHiddenReason` shown as a tooltip on forced columns in the picker; `columnGroup` headings in the standalone `DataGridColumnPicker` | Q8, item 9 | S | No |
 | F11 | `highlightRow`: expand a collapsed group to reach the row; default 2000ms to match ProductQuoteGrid | Findings, item 10 | S | No |
-| F12 | Group checkbox: decide whether it selects rows inside a collapsed group (it does now; ProductQuoteGrid doesn't) | Findings, item 4 | S | Decide before migrating |
+| F12 | ✅ Group checkbox: selects rows inside a collapsed group, as now (decided 2026-12-03) | Findings, item 4 | S | No |
 | F13 | Docs only: `toIndex` meaning for row drops; subtotals follow the filter; lookups cover a cell state (known limitation); left/right arrow change in the release notes | Q5, Q6, Q10, item 6 | S | No |
 
 ---

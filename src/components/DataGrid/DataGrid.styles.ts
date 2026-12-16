@@ -435,8 +435,11 @@ export const useDataGridStyles = makeStyles({
     // corner as Excel does put half of it over the next row, and a row that is
     // its own stacking context — a faded (excluded) row, a dragged one — paints
     // over anything the cell raises, clipping the square.
+    // `bottom` is measured from inside the cell's 1px bottom gridline while the
+    // outline is drawn from its outer edge, so -1px puts the square on the
+    // outline's corner. It is still within the cell's own border box.
     right: '0',
-    bottom: '0',
+    bottom: '-1px',
     width: '8px',
     height: '8px',
     boxSizing: 'border-box',
@@ -891,6 +894,30 @@ export const useDataGridStyles = makeStyles({
     fontSize: '11px',
     lineHeight: 1,
     ':hover': { backgroundColor: tokens.colorNeutralBackground1Hover },
+  },
+  /** The grip on a banner that can be dragged. */
+  groupGrip: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '12px',
+    color: tokens.colorNeutralForeground3,
+    cursor: 'grab',
+    letterSpacing: '-2px',
+    ':active': { cursor: 'grabbing' },
+    ':hover': { color: tokens.colorNeutralForeground1 },
+  },
+  /** A banner while it is being dragged. */
+  groupRowDragging: {
+    opacity: 0.6,
+    position: 'relative',
+    zIndex: 3,
+  },
+  /** The label on a subtotal or footer row, spanning the leading columns. */
+  summaryLabel: {
+    textTransform: 'uppercase',
+    letterSpacing: '0.4px',
+    textAlign: 'left',
   },
   /** Whatever `renderGroupHeader` returns, laid out like the default label. */
   groupContent: {

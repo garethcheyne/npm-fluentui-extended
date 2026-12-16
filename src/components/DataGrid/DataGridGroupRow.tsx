@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { mergeClasses } from '@fluentui/react-components';
-import { useDroppable } from '@dnd-kit/core';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useDataGridStyles } from './DataGrid.styles';
 
 export interface DataGridGroupRowProps {
@@ -24,8 +24,17 @@ export interface DataGridGroupRowProps {
    * the way. The chevron still does.
    */
   onDoubleClick?: (event: React.MouseEvent) => void;
-  /** Makes the banner a drop target for dragged rows, under this id. */
+  /** Makes the banner a drop target for dragged rows and bands, under this id. */
   dropId?: string;
+  /** Makes the banner draggable by a grip at its start, under this id. */
+  dragId?: string;
+  /** Colours for this banner, from `getGroupStyle`. */
+  bannerStyle?: {
+    background?: string;
+    accent?: string;
+    color?: string;
+    opacity?: number;
+  } | null;
 }
 
 /**
@@ -49,12 +58,32 @@ export function DataGridGroupRow({
   onContextMenu,
   onDoubleClick,
   dropId,
+  dragId,
+  bannerStyle,
 }: DataGridGroupRowProps) {
   const styles = useDataGridStyles();
-  const { setNodeRef, isOver } = useDroppable({
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
     id: dropId ?? '__group-drop-disabled__',
     disabled: dropId == null,
   });
+  const {
+    setNodeRef: setDragRef,
+    attributes,
+    listeners,
+    transform,
+    isDragging,
+  } = useDraggable({
+    id: dragId ?? '__group-drag-disabled__',
+    disabled: dragId == null,
+  });
+
+  const setRowRef = React.useCallback(
+    (node: HTMLTableRowElement | null) => {
+      if (dropId) setDropRef(node);
+      if (dragId) setDragRef(node);
+    },
+    [dropId, dragId, setDropRef, setDragRef],
+  );
 
   const checkboxRef = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => {
@@ -66,9 +95,13 @@ export function DataGridGroupRow({
 
   return (
     <tr
-      ref={dropId ? setNodeRef : undefined}
-      className={styles.groupRow}
-      style={{ height }}
+      ref={dropId || dragId ? setRowRef : undefined}
+      className={mergeClasses(styles.groupRow, isDragging && styles.groupRowDragging)}
+      style={{
+        height,
+        transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
+        backgroundColor: bannerStyle?.background,
+      }}
       data-group-depth={depth}
     >
       <td
@@ -78,7 +111,13 @@ export function DataGridGroupRow({
           !bannerToggles && styles.groupCellStatic,
           isOver && styles.groupCellDropTarget,
         )}
-        style={{ height }}
+        style={{
+          height,
+          backgroundColor: bannerStyle?.background,
+          borderLeftColor: bannerStyle?.accent,
+          color: bannerStyle?.color,
+          opacity: bannerStyle?.opacity,
+        }}
         onClick={bannerToggles ? onToggle : undefined}
         onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
@@ -96,6 +135,21 @@ export function DataGridGroupRow({
         {/* The banner is sticky, so the indent goes inside it rather than on the
             cell, which would slide out of view when scrolled sideways. */}
         <span className={styles.groupInner} style={{ paddingInlineStart: depth * 16 }}>
+          {dragId && (
+            <span
+              {...attributes}
+              {...listeners}
+              className={styles.groupGrip}
+              aria-label="Reorder group"
+              role="button"
+              // The grip is for dragging; a click on it is not a request to
+              // collapse the band it is dragging.
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              &#8942;&#8942;
+            </span>
+          )}
           {bannerToggles ? (
             <span aria-hidden>{expanded ? '▾' : '▸'}</span>
           ) : (
@@ -148,6 +202,9 @@ export interface DataGridSubtotalCell {
   content: React.ReactNode;
   pinClassName?: string;
   pinStyle?: React.CSSProperties;
+  /** Columns the cell covers; `width` is then their combined width. */
+  colSpan?: number;
+  className?: string;
 }
 
 export interface DataGridSubtotalRowProps {
@@ -164,11 +221,13 @@ export function DataGridSubtotalRow({ cells, height, className }: DataGridSubtot
       {cells.map((cell) => (
         <td
           key={cell.key}
+          colSpan={cell.colSpan && cell.colSpan > 1 ? cell.colSpan : undefined}
           className={mergeClasses(
             styles.subtotalCell,
             cell.align === 'center' && styles.alignCenter,
             cell.align === 'right' && styles.alignRight,
             cell.pinClassName,
+            cell.className,
           )}
           style={{
             width: cell.width,

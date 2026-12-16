@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { flushSync } from 'react-dom';
 import { mergeClasses, Spinner } from '@fluentui/react-components';
 import {
   closestCenter,
@@ -29,7 +30,13 @@ import {
   pinOffsets,
   toStateList,
 } from './DataGrid.utils';
-import { computeEditPatch, buildDisplayItems, groupPaths } from './DataGrid.compute';
+import {
+  arrangeGroups,
+  buildDisplayItems,
+  computeEditPatch,
+  computeGroupMove,
+  groupPaths,
+} from './DataGrid.compute';
 import { useDataGrid } from './useDataGrid';
 import { useRowSelection } from './useRowSelection';
 import { isFillable, rowsToFillDown, useFillHandle } from './useFillHandle';
@@ -60,6 +67,12 @@ const NO_ROW_IDS: string[] = [];
  * context, so a banner needs an id neither of them can ever be.
  */
 const GROUP_DROP_PREFIX = '__group__:';
+
+/** Prefix on a group banner's drag id, distinct from its drop id. */
+const GROUP_DRAG_PREFIX = '__group-drag__:';
+
+/** Prefix on the id of a banner from `extraGroups`, which no TanStack row backs. */
+const EXTRA_GROUP_PREFIX = '__extra-group__:';
 
 /**
  * A virtualised, editable data grid built on TanStack Table and TanStack
@@ -126,12 +139,21 @@ function DataGridInner<T extends DataGridRow>(
     renderGroupLabel,
     renderGroupHeader,
     groupContextMenu,
+    getGroupStyle,
     onGroupDoubleClick,
     groupSelection = false,
     groupSubtotals = false,
     groupSubtotalsMinGroups = 1,
     groupSubtotalLevels = 'all',
+    renderSubtotalLabel,
+    renderFooterLabel,
+    footerScope = 'filtered',
     includeInSummary,
+    getGroupSortValue,
+    extraGroups,
+    reorderableGroups = false,
+    onGroupReorder,
+    isRowReadOnly,
     reorderableColumns = true,
     onRowReorder,
     columnMenu = true,
@@ -219,7 +241,58 @@ function DataGridInner<T extends DataGridRow>(
 
   // ── Display items ─────────────────────────────────────────────────────────
 
-  const modelRows = table.getRowModel().rows;
+  const tanstackRows = table.getRowModel().rows;
+
+  // An empty band can hold no match, so a filter or search hides them all.
+  const filtering =
+    grid.columnFilters.length > 0 || (effectiveFilter != null && effectiveFilter.trim() !== '');
+
+  /**
+   * Stand-in banners for `extraGroups` that no row holds yet. Outermost level
+   * only, and only where no real band already has the value.
+   */
+  const extraGroupRows = React.useMemo<Row<T>[]>(() => {
+    if (!extraGroups?.length || groupBy.length === 0 || filtering) return [];
+    const columnKey = groupBy[0];
+    const existing = tanstackRows
+      .filter((r) => r.depth === 0 && r.getIsGrouped())
+      .map((r) => r.groupingValue);
+    const seen = new Set<string>();
+    const result: Row<T>[] = [];
+    for (const extra of extraGroups) {
+      if (extra.path && extra.path.length > 0) continue;
+      const key = String(extra.value);
+      if (seen.has(key) || existing.some((v) => sameValue(v, extra.value))) continue;
+      seen.add(key);
+      result.push(makeExtraGroupRow<T>(columnKey, extra.value));
+    }
+    return result;
+  }, [extraGroups, groupBy, filtering, tanstackRows]);
+
+  /** The consumer's per-band sort, adapted to a TanStack row. */
+  const groupSortValueOf = React.useMemo(() => {
+    if (!getGroupSortValue) return null;
+    return (row: Row<T>) =>
+      getGroupSortValue({
+        columnKey: row.groupingColumnId ?? groupBy[row.depth] ?? '',
+        value: row.groupingValue,
+        depth: row.depth,
+        rows: row
+          .getLeafRows()
+          .filter((r) => !r.getIsGrouped())
+          .map((r) => r.original),
+      });
+  }, [getGroupSortValue, groupBy]);
+
+  /**
+   * The rows as displayed: TanStack's model with the extra bands added and every
+   * level of bands put in the consumer's order.
+   */
+  const modelRows = React.useMemo(() => {
+    if (groupBy.length === 0) return tanstackRows;
+    if (!groupSortValueOf && extraGroupRows.length === 0) return tanstackRows;
+    return arrangeGroups([...tanstackRows, ...extraGroupRows], groupSortValueOf);
+  }, [tanstackRows, extraGroupRows, groupSortValueOf, groupBy]);
 
   /**
    * Which columns get a subtotal under each group, and how each is aggregated.
@@ -245,8 +318,8 @@ function DataGridInner<T extends DataGridRow>(
   // With one group a subtotal only repeats the footer, which is why a grid can
   // ask for a minimum before any appear.
   const outermostGroupCount = React.useMemo(
-    () => modelRows.filter((r) => r.depth === 0 && r.getIsGrouped()).length,
-    [modelRows],
+    () => tanstackRows.filter((r) => r.depth === 0 && r.getIsGrouped()).length,
+    [tanstackRows],
   );
   const hasSubtotals =
     subtotals != null && subtotals.size > 0 && outermostGroupCount >= groupSubtotalsMinGroups;
@@ -266,13 +339,23 @@ function DataGridInner<T extends DataGridRow>(
    */
   const displayItems = React.useMemo<DataGridDisplayItem<T>[]>(
     () =>
-      buildDisplayItems(
-        modelRows,
-        groupBy.length > 0,
-        hasSubtotals,
-        groupSubtotalLevels,
-      ) as DataGridDisplayItem<T>[],
-    [modelRows, groupBy, hasSubtotals, groupSubtotalLevels],
+      (
+        buildDisplayItems(
+          modelRows,
+          groupBy.length > 0,
+          hasSubtotals,
+          groupSubtotalLevels,
+        ) as DataGridDisplayItem<T>[]
+      ).filter(
+        // An empty band has nothing to total.
+        (item) =>
+          !(
+            item.type === 'subtotal' &&
+            extraGroupRows.length > 0 &&
+            item.row.id.startsWith(EXTRA_GROUP_PREFIX)
+          ),
+      ),
+    [modelRows, groupBy, hasSubtotals, groupSubtotalLevels, extraGroupRows],
   );
 
   /**
@@ -538,6 +621,7 @@ function DataGridInner<T extends DataGridRow>(
       const targets = targetRowIds
         .map((id) => ({ id, row: rowsById.get(id) }))
         .filter((entry): entry is { id: string; row: Row<T> } => entry.row != null)
+        .filter((entry) => !(isRowReadOnly?.(entry.row.original, entry.id) ?? false))
         // A cell the consumer has locked stays locked: a fill is an edit like
         // any other, and dragging over a read-only row must not write to it.
         .filter(
@@ -572,7 +656,7 @@ function DataGridInner<T extends DataGridRow>(
         handleCellChange(target.row.original, columnKey, value, target.id);
       }
     },
-    [rowsById, grid, columnMap, readOnly, onFill, handleCellChange],
+    [rowsById, grid, columnMap, readOnly, onFill, handleCellChange, isRowReadOnly],
   );
 
   const { beginFill, preview: fillPreview } = useFillHandle({
@@ -605,6 +689,7 @@ function DataGridInner<T extends DataGridRow>(
       const tableRow = rowsById.get(rowId);
       if (!column || !tableRow || column.editable !== true) return false;
       if (column.computed && !column.computed.onEdit) return false;
+      if (isRowReadOnly?.(tableRow.original, rowId)) return false;
       return !(
         column.isCellReadOnly?.({
           value: grid.readCellValue(tableRow.original, columnKey, rowId),
@@ -616,7 +701,7 @@ function DataGridInner<T extends DataGridRow>(
         }) ?? false
       );
     },
-    [gridEditable, columnMap, rowsById, grid, readOnly],
+    [gridEditable, columnMap, rowsById, grid, readOnly, isRowReadOnly],
   );
 
   /**
@@ -630,7 +715,10 @@ function DataGridInner<T extends DataGridRow>(
       const target = scrollRef.current?.querySelector<HTMLElement>(
         `[data-row-id="${rowId}"] [data-column-key="${columnKey}"] :is(input, select, [tabindex="0"])`,
       );
-      target?.focus();
+      // Leaving the last cell commits it, which can change this one's value, and
+      // a number drops its grouping commas on focus. Either redraw would undo the
+      // selection, so let both land before making it.
+      flushSync(() => target?.focus());
       if (selectAll && target instanceof HTMLInputElement && target.type === 'text') target.select();
     });
   }, []);
@@ -799,12 +887,74 @@ function DataGridInner<T extends DataGridRow>(
     ],
   );
 
+  /** Whether bands at this depth carry a grip. */
+  const groupDraggable = React.useCallback(
+    (depth: number) =>
+      onGroupReorder != null &&
+      (typeof reorderableGroups === 'function' ? reorderableGroups(depth) : reorderableGroups),
+    [onGroupReorder, reorderableGroups],
+  );
+  const anyGroupDraggable = onGroupReorder != null && reorderableGroups !== false;
+
+  /**
+   * Reports a band dropped on another band or a row.
+   *
+   * Sibling positions are read off the whole tree, collapsed bands included,
+   * rather than off what is on screen, so a band moved into a collapsed parent
+   * still learns which bands it lands between.
+   */
+  const handleGroupDrop = React.useCallback(
+    (draggedId: string, overId: string) => {
+      if (!onGroupReorder) return;
+      const targetId = overId.startsWith(GROUP_DROP_PREFIX)
+        ? overId.slice(GROUP_DROP_PREFIX.length)
+        : overId;
+
+      const full: Row<T>[] = [];
+      const walk = (rows: Row<T>[]) => {
+        for (const row of rows) {
+          full.push(row);
+          if (row.subRows.length > 0) walk(row.subRows);
+        }
+      };
+      walk(table.getSortedRowModel().rows);
+      const arranged = arrangeGroups([...full, ...extraGroupRows], groupSortValueOf);
+      const fullPaths = groupPaths(arranged);
+
+      const move = computeGroupMove(arranged, fullPaths, draggedId, targetId);
+      if (!move) return;
+      if (!groupDraggable(move.depth)) return;
+
+      const dragged = arranged.find((r) => r.id === draggedId);
+      const leaves = dragged ? dragged.getLeafRows().filter((r) => !r.getIsGrouped()) : [];
+      onGroupReorder({
+        columnKey: groupBy[move.depth] ?? '',
+        value: move.value,
+        depth: move.depth,
+        path: move.path,
+        fromIndex: move.fromIndex,
+        toIndex: move.toIndex,
+        before: move.before,
+        after: move.after,
+        toParentPath: move.toParentPath,
+        rows: leaves.map((r) => r.original),
+        rowIds: leaves.map((r) => r.id),
+      });
+    },
+    [onGroupReorder, table, extraGroupRows, groupSortValueOf, groupDraggable, groupBy],
+  );
+
   const handleDragEnd = React.useCallback(
     (event: DragEndEvent) => {
       const { active, over } = event;
       if (!over || active.id === over.id) return;
       const activeId = String(active.id);
       const overId = String(over.id);
+
+      if (activeId.startsWith(GROUP_DRAG_PREFIX)) {
+        handleGroupDrop(activeId.slice(GROUP_DRAG_PREFIX.length), overId);
+        return;
+      }
 
       // One DndContext serves both axes, so the id decides which handler runs.
       // Asking TanStack would log "Column with id ... does not exist" on every
@@ -852,7 +1002,7 @@ function DataGridInner<T extends DataGridRow>(
         droppedOnGroupHeader,
       });
     },
-    [columnMap, grid, onRowReorder, rowIdsInOrder, selectedRowIds, displayItems, paths],
+    [columnMap, grid, onRowReorder, rowIdsInOrder, selectedRowIds, displayItems, paths, handleGroupDrop],
   );
 
   // ── Context menu ──────────────────────────────────────────────────────────
@@ -896,6 +1046,7 @@ function DataGridInner<T extends DataGridRow>(
             readOnly:
               readOnly ||
               !onCellChange ||
+              (isRowReadOnly?.(tableRow.original, rowId) ?? false) ||
               (column.isCellReadOnly?.({
                 value,
                 row: tableRow.original,
@@ -936,6 +1087,7 @@ function DataGridInner<T extends DataGridRow>(
       readOnly,
       onCellChange,
       rowContextMenu,
+      isRowReadOnly,
     ],
   );
 
@@ -1036,6 +1188,7 @@ function DataGridInner<T extends DataGridRow>(
           }
           grid.setSelectedRowIds(next);
         },
+        empty: groupRow.id.startsWith(EXTRA_GROUP_PREFIX),
       };
     },
     [groupBy, selectedRowIds, paths, renderGroupLabel, columnMap, readOnly, groupLeavesOf, grid],
@@ -1198,6 +1351,24 @@ function DataGridInner<T extends DataGridRow>(
   );
 
   const dataRowCount = filteredLeafRows.length;
+
+  /** The rows the footer totals: the filtered set, or every row. */
+  const footerRows = React.useMemo(
+    () =>
+      footerScope === 'all'
+        ? table.getCoreRowModel().flatRows.filter((r) => !r.getIsGrouped())
+        : filteredLeafRows,
+    // `modelRows` stands for "the table recomputed", as above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [footerScope, table, filteredLeafRows, modelRows],
+  );
+
+  /** Rows a label's count and hook see: those the totals were taken over. */
+  const summaryRowsOf = React.useCallback(
+    (rows: Row<T>[]) =>
+      includeInSummary ? rows.filter((r) => includeInSummary(r.original, r.id)) : rows,
+    [includeInSummary],
+  );
 
   // ── Render ─────────────────────────────────────────────────────────────
 
@@ -1383,6 +1554,7 @@ function DataGridInner<T extends DataGridRow>(
                         colSpan={leafCount}
                         height={metrics.group}
                         content={renderGroupHeader ? renderGroupHeader(ctx) : undefined}
+                        bannerStyle={getGroupStyle?.(ctx)}
                         selection={groupSelection ? ctx.selection : undefined}
                         onToggleSelection={groupSelection ? ctx.toggleSelection : undefined}
                         onContextMenu={
@@ -1399,38 +1571,56 @@ function DataGridInner<T extends DataGridRow>(
                             : undefined
                         }
                         onDoubleClick={onGroupDoubleClick ? () => onGroupDoubleClick(ctx) : undefined}
-                        dropId={onRowReorder ? `${GROUP_DROP_PREFIX}${item.row.id}` : undefined}
+                        dropId={
+                          onRowReorder || anyGroupDraggable
+                            ? `${GROUP_DROP_PREFIX}${item.row.id}`
+                            : undefined
+                        }
+                        dragId={
+                          groupDraggable(item.row.depth) && !ctx.empty
+                            ? `${GROUP_DRAG_PREFIX}${item.row.id}`
+                            : undefined
+                        }
                       />
                     );
                   }
 
                   if (item.type === 'subtotal') {
+                    // Leaf rows rather than `subRows`, which at an outer level
+                    // are the inner banners and hold no values.
+                    const leaves = item.row.getLeafRows().filter((r) => !r.getIsGrouped());
+                    const ctx = groupContext(item.row);
+                    const label = renderSubtotalLabel
+                      ? renderSubtotalLabel(ctx)
+                      : (
+                          <>
+                            {ctx.label} {`(${ctx.count})`}
+                          </>
+                        );
                     return (
                       <DataGridSubtotalRow
                         key={item.key}
                         height={metrics.group}
-                        cells={headers.map((header) => {
-                          const column = columnMap.get(header.column.id);
-                          const kind = subtotals?.get(header.column.id);
-                          const pin = pinProps(header.column.id);
-                          return {
-                            key: header.id,
-                            width: widthOf(header.column.id, header.getSize()),
-                            align: column ? columnAlign(column) : 'left',
-                            pinClassName: pin.className,
-                            pinStyle: pin.style,
-                            // Leaf rows rather than `subRows`, which at an outer
-                            // level are the inner banners and hold no values.
-                            content:
-                              column && kind
-                                ? aggregateFor(
-                                    column,
-                                    item.row.getLeafRows().filter((r) => !r.getIsGrouped()),
-                                    kind,
-                                  )
-                                : null,
-                          };
-                        })}
+                        cells={withSummaryLabel(
+                          headers.map((header) => {
+                            const column = columnMap.get(header.column.id);
+                            const kind = subtotals?.get(header.column.id);
+                            const pin = pinProps(header.column.id);
+                            return {
+                              key: header.id,
+                              width: widthOf(header.column.id, header.getSize()),
+                              align: column ? columnAlign(column) : 'left',
+                              pinClassName: pin.className,
+                              pinStyle: pin.style,
+                              content: column && kind ? aggregateFor(column, leaves, kind) : null,
+                            };
+                          }),
+                          headers.map((h) => h.column.id),
+                          (id) => columnMap.has(id),
+                          (id) => subtotals?.has(id) ?? false,
+                          label,
+                          styles.summaryLabel,
+                        )}
                       />
                     );
                   }
@@ -1450,7 +1640,7 @@ function DataGridInner<T extends DataGridRow>(
                       columnMap={columnMap}
                       widthOf={widthOf}
                       pinProps={pinProps}
-                      readOnly={readOnly}
+                      readOnly={readOnly || (isRowReadOnly?.(row.original, row.id) ?? false)}
                       draggable={Boolean(onRowReorder)}
                       renderRowIndicator={renderRowIndicator}
                       editableHints={showEditableHints}
@@ -1495,28 +1685,59 @@ function DataGridInner<T extends DataGridRow>(
             {showFooter && (
               <tfoot className={styles.tfoot}>
                 <tr>
-                  {headers.map((header) => {
-                    const column = columnMap.get(header.column.id);
-                    const width = widthOf(header.column.id, header.getSize());
-                    const align = column ? columnAlign(column) : 'left';
-                    const pin = pinProps(header.column.id);
-                    return (
+                  {(() => {
+                    const cells: SummaryCell[] = headers.map((header) => {
+                      const column = columnMap.get(header.column.id);
+                      const pin = pinProps(header.column.id);
+                      return {
+                        key: `${header.id}:footer`,
+                        width: widthOf(header.column.id, header.getSize()),
+                        align: column ? columnAlign(column) : ('left' as const),
+                        pinClassName: pin.className,
+                        pinStyle: pin.style,
+                        content: column?.summary
+                          ? aggregateFor(column, footerRows, column.summary)
+                          : null,
+                      };
+                    });
+                    const labelled = renderFooterLabel
+                      ? withSummaryLabel(
+                          cells,
+                          headers.map((h) => h.column.id),
+                          (id) => columnMap.has(id),
+                          (id) => columnMap.get(id)?.summary != null,
+                          (() => {
+                            const rows = summaryRowsOf(footerRows);
+                            return renderFooterLabel({
+                              rows: rows.map((r) => r.original),
+                              count: rows.length,
+                            });
+                          })(),
+                          styles.summaryLabel,
+                        )
+                      : cells;
+                    return labelled.map((cell) => (
                       <td
-                        key={`${header.id}:footer`}
+                        key={cell.key}
+                        colSpan={cell.colSpan && cell.colSpan > 1 ? cell.colSpan : undefined}
                         className={mergeClasses(
                           styles.footerCell,
-                          align === 'center' && styles.alignCenter,
-                          align === 'right' && styles.alignRight,
-                          pin.className,
+                          cell.align === 'center' && styles.alignCenter,
+                          cell.align === 'right' && styles.alignRight,
+                          cell.pinClassName,
+                          cell.className,
                         )}
-                        style={{ width, minWidth: width, maxWidth: width, ...pin.style }}
+                        style={{
+                          width: cell.width,
+                          minWidth: cell.width,
+                          maxWidth: cell.width,
+                          ...cell.pinStyle,
+                        }}
                       >
-                        {column?.summary
-                          ? aggregateFor(column, filteredLeafRows, column.summary)
-                          : null}
+                        {cell.content}
                       </td>
-                    );
-                  })}
+                    ));
+                  })()}
                 </tr>
               </tfoot>
             )}
@@ -1657,4 +1878,95 @@ function useElementWidth(ref: React.RefObject<HTMLElement | null>): number {
   }, [ref]);
 
   return width;
+}
+
+/** Whether two group values are the same band. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null || b == null) return false;
+  return String(a) === String(b);
+}
+
+/**
+ * A banner for a group no row holds yet.
+ *
+ * The display list, the group hooks and the drop logic all work in TanStack
+ * rows, so an empty band is given the handful of row members they read rather
+ * than a separate code path through each of them. It has no rows, is always
+ * shown open, and its toggles do nothing.
+ */
+function makeExtraGroupRow<T extends DataGridRow>(columnKey: string, value: unknown): Row<T> {
+  const noop = () => {};
+  const row = {
+    id: `${EXTRA_GROUP_PREFIX}${columnKey}:${String(value)}`,
+    index: -1,
+    depth: 0,
+    original: {} as T,
+    subRows: [] as Row<T>[],
+    groupingColumnId: columnKey,
+    groupingValue: value,
+    getIsGrouped: () => true,
+    getIsExpanded: () => true,
+    getCanExpand: () => false,
+    toggleExpanded: noop,
+    getToggleExpandedHandler: () => noop,
+    getLeafRows: () => [] as Row<T>[],
+    getValue: (key: string) => (key === columnKey ? value : undefined),
+    getAllCells: () => [],
+    getVisibleCells: () => [],
+  };
+  return row as unknown as Row<T>;
+}
+
+/** A footer or subtotal cell, before it is drawn. */
+interface SummaryCell {
+  key: string;
+  width: number;
+  align: 'left' | 'center' | 'right';
+  content: React.ReactNode;
+  pinClassName?: string;
+  pinStyle?: React.CSSProperties;
+  colSpan?: number;
+  className?: string;
+}
+
+/**
+ * Merges the leading cells of a total row into one that holds its label.
+ *
+ * The label starts at the first data column (the drag and checkbox columns are
+ * left alone) and runs up to the first column that is totalled, so it never
+ * covers a figure. Where the first data column is itself totalled there is no
+ * room, and the cells are returned as they were.
+ */
+function withSummaryLabel(
+  cells: SummaryCell[],
+  columnIds: string[],
+  isDataColumn: (id: string) => boolean,
+  isTotalled: (id: string) => boolean,
+  label: React.ReactNode,
+  labelClassName: string,
+): SummaryCell[] {
+  if (label == null || label === false) return cells;
+  const start = columnIds.findIndex(isDataColumn);
+  if (start < 0) return cells;
+  let end = start;
+  while (end < columnIds.length && !isTotalled(columnIds[end])) end += 1;
+  const span = end - start;
+  if (span === 0) return cells;
+
+  const merged = cells.slice(start, end);
+  return [
+    ...cells.slice(0, start),
+    {
+      key: merged[0].key,
+      width: merged.reduce((sum, cell) => sum + cell.width, 0),
+      align: 'left',
+      content: label,
+      pinClassName: merged[0].pinClassName,
+      pinStyle: merged[0].pinStyle,
+      colSpan: span,
+      className: labelClassName,
+    },
+    ...cells.slice(end),
+  ];
 }

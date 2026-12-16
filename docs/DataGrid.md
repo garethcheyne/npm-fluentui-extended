@@ -317,3 +317,9 @@ A new array identity each render re-creates the table, discarding scroll positio
 ```tsx
 const rows = useMemo(() => [...added, ...(query.data ?? [])], [added, query.data]);
 ```
+
+The same goes for `getCellValue`. TanStack caches each cell's value on its row, so whenever
+`getCellValue` changes the grid rebuilds its rows to pick up the new values. That is what moves a row
+into its new group, or re-sorts it, when only an unsaved edit or state outside the row has changed. Sort,
+filters, selection and expanded groups are kept. Wrap it in `useCallback`, with the state it reads as
+dependencies, so the rows are rebuilt only when a value can actually have changed.
