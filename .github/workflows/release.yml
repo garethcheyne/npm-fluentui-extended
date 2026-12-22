@@ -1,15 +1,15 @@
 name: Release
 
-# Publishes to npm when a GitHub release is published — from `pnpm run release`
-# or from the Releases page. To retry a publish that failed, run it by hand:
-# Actions → Release → Run workflow, choosing the release's tag.
+# DISABLED: npm releases are published directly from a local checkout
+# (`pnpm publish --access public`, with NPM_TOKEN from .env). This workflow no
+# longer runs on published GitHub releases; it only runs if started by hand.
+#
+# It used to publish to npm when a GitHub release was published.
 #
 # This is the only workflow that publishes. It used to run on the tag push as
 # well as on the release, and CI published too, so every release started three
 # publishes of the same version and all but one failed.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
