@@ -570,14 +570,15 @@ that same surface.
 | `onSearchChange` | `(searchText: string) => void` | - | Search text change callback |
 | `placeholder` | `string` | `'Search...'` | Input placeholder |
 | `loading` | `boolean` | `false` | Show loading spinner |
-| `noResultsMessage` | `string` | `'No results found'` | Empty state message |
+| `noResultsMessage` | `string` | `'No records found.'` | Empty state message, left-aligned as in Dynamics |
+| `highlightMatch` | `boolean` | `true` | Bold the typed text in each name and string `secondaryText`, as Dynamics does |
 | `clearable` | `boolean` | `true` | Show clear button |
 | `inline` | `boolean` | `false` | Draw as the value with no field box, for a host that draws the focus ring (a grid cell, a list row). See [Fields inside a cell](#fields-inside-a-cell) |
 | `minSearchLength` | `number` | `0` | Min chars before search fires |
 | `searchDebounceMs` | `number` | `300` | Search debounce delay (ms) |
 | `matchInputWidth` | `boolean` | `true` | Match dropdown width to input width |
-| `header` | `ReactNode` | - | Header content |
-| `footer` | `ReactNode` | - | Footer content |
+| `header` | `ReactNode` | - | Grey bar above the options. Dynamics uses one only for a lookup over several tables ("Results from: Users / Teams"); leave it out for one table |
+| `footer` | `ReactNode` | - | Below a full-width divider, children spread to both ends: Dynamics puts **+ New** left and **Advanced** right. See [Header & Footer](https://github.com/garethcheyne/npm-fluentui-extended/blob/main/docs/Lookup.md#dynamics-365-style-header--footer) |
 | `disabled` | `boolean` | `false` | Disable the lookup |
 | `open` | `boolean` | - | Controlled open state for the dropdown |
 | `onOpenChange` | `(open: boolean) => void` | - | Callback when dropdown open state changes |

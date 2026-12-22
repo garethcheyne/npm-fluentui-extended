@@ -13,7 +13,7 @@ import {
 import type { DataGridColumn } from './DataGrid.types';
 
 /*
- * The follow-up work that lets DataGrid replace ProductQuoteGrid's Task → Group
+ * The follow-up work that lets DataGrid replace an app's own Task → Group
  * grid (enhancements/DataGrid-replace-project-grids.md, F1–F6): group order,
  * dragging bands, empty bands, total labels, the footer's scope, and read-only
  * rows.

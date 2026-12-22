@@ -93,6 +93,30 @@ describe('the list a Lookup shows', () => {
     expect(onOptionSelect.mock.calls[0][0]).toMatchObject({ key: 'p2', text: 'Sink, Steel' });
   });
 
+  it('bolds the searched text in names and secondary lines, as Dynamics does', async () => {
+    renderLookup({ disableClientFilter: true, searchDebounceMs: 0 });
+
+    fireEvent.change(screen.getByLabelText('Product'), { target: { value: 'ta' } });
+
+    const bold = await screen.findAllByText(/^ta$/i, { selector: 'strong' });
+    expect(bold.map((b) => b.textContent)).toEqual(['Ta', 'TA']);
+  });
+
+  it('can leave the searched text plain', () => {
+    renderLookup({ disableClientFilter: true, searchDebounceMs: 0, highlightMatch: false });
+
+    fireEvent.change(screen.getByLabelText('Product'), { target: { value: 'ta' } });
+
+    expect(screen.queryAllByText(/^ta$/i, { selector: 'strong' })).toHaveLength(0);
+    expect(screen.getByText('Tap, Chrome')).toBeInTheDocument();
+  });
+
+  it('says "No records found." by default, as Dynamics does', () => {
+    renderLookup({ options: [] });
+
+    expect(screen.getByText('No records found.')).toBeInTheDocument();
+  });
+
   it('shows a spinner instead of an empty list while loading', () => {
     // Without this a search still in flight reads as a search that found
     // nothing, which is what sent people looking for a bug that was not there.

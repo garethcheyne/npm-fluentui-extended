@@ -72,32 +72,44 @@ const options: LookupOption[] = [
 
 ## Dynamics 365 Style (Header & Footer)
 
+A native Dynamics lookup on one table has **no header**, and a footer with **+ New** on the left and
+an underlined **Advanced** on the right, above a full-width divider. It shows no result count. The
+dropdown already draws the divider and spreads the footer's children to both ends, so pass two
+transparent buttons:
+
 ```tsx
-import { Text, Button, Link } from '@fluentui/react-components';
-import { AddRegular, PersonSearchRegular } from '@fluentui/react-icons';
+import { Button } from '@fluentui/react-components';
+import { Add16Regular, Search16Regular } from '@fluentui/react-icons';
 
 <Lookup
   options={options}
   selectedOption={selected}
   onOptionSelect={setSelected}
-  header={
-    <>
-      <Text size={200}>Accounts</Text>
-      <Button appearance="outline" size="small">Recent records</Button>
-    </>
-  }
+  onSearchChange={search}
+  disableClientFilter
+  noResultsMessage="No records found. Create a new record."
   footer={
     <>
-      <Link style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <AddRegular /> New
-      </Link>
-      <Link style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        <PersonSearchRegular /> Advanced
-      </Link>
+      <Button appearance="transparent" size="small" icon={<Add16Regular />}
+        // Keep focus in the search box, so the dropdown does not close before the click lands
+        onMouseDown={(e) => e.preventDefault()} onClick={openQuickCreate}>
+        New
+      </Button>
+      <Button appearance="transparent" size="small" icon={<Search16Regular />}
+        onMouseDown={(e) => e.preventDefault()} onClick={openAdvancedLookup}>
+        <span style={{ textDecoration: 'underline' }}>Advanced</span>
+      </Button>
     </>
   }
 />
 ```
+
+Use `header` only where Dynamics has one: the **Results from:** bar of a lookup over several tables
+(see the next example, and `OwnerLookup` with both `types`). The header is a plain grey bar.
+
+Typed text is shown in **bold** in each name and string `secondaryText`, as Dynamics does;
+`highlightMatch={false}` turns that off. Close the dropdown before opening a form or dialog from the
+footer: hold `open` yourself with `onOpenChange`, and set it to `false` in the click handler.
 
 ## Multi-Entity Lookup with Filter Buttons
 

@@ -471,9 +471,10 @@ export const useLookupStyles = makeStyles({
     },
   },
 
+  // Dynamics shows record names in regular weight, with the searched text in bold
   optionText: {
     fontSize: tokens.fontSizeBase300,
-    fontWeight: tokens.fontWeightSemibold,
+    fontWeight: tokens.fontWeightRegular,
     color: tokens.colorNeutralForeground1,
     lineHeight: tokens.lineHeightBase300,
   },
@@ -527,10 +528,15 @@ export const useLookupStyles = makeStyles({
     padding: '16px',
   },
 
+  /** The part of a name or secondary text that matches the search */
+  optionMatch: {
+    fontWeight: tokens.fontWeightSemibold,
+  },
+
+  // Left-aligned body text, as a native Dynamics lookup's "No records found."
   noResults: {
-    padding: '16px',
-    textAlign: 'center',
-    color: tokens.colorNeutralForeground3,
+    padding: '12px',
+    color: tokens.colorNeutralForeground1,
     fontSize: tokens.fontSizeBase300,
   },
 
@@ -546,20 +552,13 @@ export const useLookupStyles = makeStyles({
     borderRadius: tokens.borderRadiusMedium,
     padding: '6px 12px',
     minHeight: '24px',
+    // Plain grey, as the "Results from:" bar of a native Dynamics lookup
     backgroundColor: tokens.colorNeutralBackground3,
-    backgroundImage: `repeating-linear-gradient(
-      -45deg,
-      transparent,
-      transparent 1px,
-      rgba(0, 0, 0, 0.02) 1px,
-      rgba(0, 0, 0, 0.02) 2px
-    )`,
     gap: '8px',
   },
 
+  // The divider runs the full width of the dropdown, as in a native Dynamics lookup
   footerWrapper: {
-    padding: '8px',
-    paddingTop: '0',
     backgroundColor: tokens.colorNeutralBackground1,
   },
 
@@ -567,12 +566,12 @@ export const useLookupStyles = makeStyles({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: '6px 12px',
-    minHeight: '24px',
+    padding: '4px 8px',
+    minHeight: '32px',
     borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
     backgroundColor: tokens.colorNeutralBackground1,
-    fontSize: tokens.fontSizeBase200,
-    color: tokens.colorNeutralForeground2,
+    fontSize: tokens.fontSizeBase300,
+    color: tokens.colorNeutralForeground1,
     gap: '8px',
   },
 

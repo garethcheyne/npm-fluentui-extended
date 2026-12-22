@@ -37,6 +37,28 @@ const matchesSearch = (opt: LookupOption, lowerSearch: string): boolean => {
 
 export { lookupClassNames };
 
+/**
+ * Bold each part of a string that matches the search, as a native Dynamics lookup does.
+ * Anything other than a non-empty string is returned unchanged.
+ */
+function highlightText(text: React.ReactNode, search: string, className?: string): React.ReactNode {
+  const query = search.trim().toLowerCase();
+  if (typeof text !== 'string' || !query) return text;
+  const lower = text.toLowerCase();
+  const parts: React.ReactNode[] = [];
+  let start = 0;
+  let index = lower.indexOf(query);
+  while (index !== -1) {
+    if (index > start) parts.push(text.slice(start, index));
+    parts.push(<strong key={index} className={className}>{text.slice(index, index + query.length)}</strong>);
+    start = index + query.length;
+    index = lower.indexOf(query, start);
+  }
+  if (parts.length === 0) return text;
+  if (start < text.length) parts.push(text.slice(start));
+  return parts;
+}
+
 export const Lookup: React.FC<LookupProps> = ({
   id,
   options = [],
@@ -46,7 +68,8 @@ export const Lookup: React.FC<LookupProps> = ({
   onSearchChange,
   placeholder = 'Search...',
   loading = false,
-  noResultsMessage = 'No results found',
+  noResultsMessage = 'No records found.',
+  highlightMatch = true,
   clearable = true,
   readOnly = false,
   inline = false,
@@ -1105,10 +1128,10 @@ export const Lookup: React.FC<LookupProps> = ({
                               styles.optionText,
                               row?.isContext && styles.optionTextContext,
                               groupOnly && styles.optionTextGroup
-                            )}>{option.text}</span>
+                            )}>{highlightMatch ? highlightText(option.text, searchText, styles.optionMatch) : option.text}</span>
                             {option.secondaryText && (
                               <span className={styles.optionSecondaryText}>
-                                {option.secondaryText}
+                                {highlightMatch ? highlightText(option.secondaryText, searchText, styles.optionMatch) : option.secondaryText}
                               </span>
                             )}
                             {isExpanded && hasDetails && (

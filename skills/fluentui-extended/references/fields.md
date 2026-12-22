@@ -79,7 +79,8 @@ function AccountField({ search }: { search: (t: string) => Promise<LookupOption[
 | `disableClientFilter` | `boolean` | `false` | `true` for server-side search |
 | `minSearchLength` / `searchDebounceMs` | `number` | `0` / `300` | |
 | `loading` | `boolean` | `false` | Spinner |
-| `placeholder` / `noResultsMessage` | `string` | `'Search...'` / `'No results found'` | |
+| `placeholder` / `noResultsMessage` | `string` | `'Search...'` / `'No records found.'` | |
+| `highlightMatch` | `boolean` | `true` | Typed text in bold in names and string `secondaryText` |
 | `clearable` | `boolean` | `true` | |
 | `readOnly` | `boolean` | `false` | Hides input, search icon and dropdown |
 | `disabled` | `boolean` | - | |
@@ -91,13 +92,49 @@ function AccountField({ search }: { search: (t: string) => Promise<LookupOption[
 | `onRecordClick` | `(o: LookupOption) => void` | - | Overrides default record navigation |
 | `editSelectionOnBackspace` | `boolean` | `false` | Backspace turns the value back into search text |
 | `searchIcon` | `'always' \| 'whenEmpty'` | `'always'` | |
-| `header` / `footer` | `ReactNode` | - | Dropdown chrome (type filter, "+ New") |
+| `header` / `footer` | `ReactNode` | - | Dropdown chrome: see Header and footer below |
 | `open` / `onOpenChange` | `boolean` / `(open) => void` | - | Controlled open state |
 | `mountNode` | `HTMLElement` | - | Portal target when rendered into a parent document |
 
 `LookupOption`: `key`, `text` required; optional `secondaryText` (ReactNode), `searchFields`
 (hidden searchable string), `icon`, `details` (`{ label?, value }[]`, expandable), `data`,
 `disabled`, `entityName`, `recordId` (defaults to `key`), `parentKey`, `hasChildren`.
+
+### Header and footer
+
+Match the native Dynamics lookup:
+
+- **One table: no `header`.** Dynamics shows a header only for a lookup over several tables, the
+  grey "Results from: Users / Teams" bar (`OwnerLookup` builds it from `types`).
+- **`footer`: "+ New" left, underlined "Advanced" right**, no result count. The dropdown draws the
+  full-width divider and spreads the footer's children to both ends.
+- `noResultsMessage="No records found. Create a new record."` when the footer offers New.
+
+```tsx
+<Lookup
+  {...lookupProps}
+  open={open}
+  onOpenChange={setOpen}
+  footer={
+    <>
+      <Button appearance="transparent" size="small" icon={<Add16Regular />}
+        onMouseDown={(e) => e.preventDefault()} // keep focus, or the click is lost to the blur
+        onClick={() => { setOpen(false); openQuickCreate(); }}>
+        New
+      </Button>
+      <Button appearance="transparent" size="small" icon={<Search16Regular />}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => { setOpen(false); openAdvancedLookup(); }}>
+        <span style={{ textDecoration: 'underline' }}>Advanced</span>
+      </Button>
+    </>
+  }
+/>;
+```
+
+New usually opens `Xrm.Navigation.openForm({ entityName, useQuickCreateForm: true })` and selects
+`savedEntityReference[0]`; Advanced opens a full lookup dialog with the typed search. Close the
+dropdown first (controlled `open`), as above.
 
 ### Dynamics behaviour
 

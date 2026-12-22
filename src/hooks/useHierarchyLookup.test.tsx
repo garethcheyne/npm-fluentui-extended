@@ -256,8 +256,9 @@ describe('useHierarchyLookup on a real Lookup', () => {
 
     fireEvent.change(screen.getByLabelText('Account'), { target: { value: 'pixel' } });
 
-    const studio = await screen.findByText('Pixel Studio');
-    expect(studio.closest('[role="treeitem"]')).toHaveAttribute('aria-level', '3');
+    // The match is in bold, so the name is found by its row rather than as one text node
+    const studio = await screen.findByRole('treeitem', { name: /Pixel Studio/ });
+    expect(studio).toHaveAttribute('aria-level', '3');
     expect(screen.queryByText('Northwind Traders')).not.toBeInTheDocument();
   });
 });

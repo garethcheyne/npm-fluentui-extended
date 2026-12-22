@@ -215,7 +215,7 @@ describe('AddressLookup', () => {
     renderAddress({ onSelect, allowFreeText: true });
 
     type('42 Nowhere Road');
-    fireEvent.click(await screen.findByText('Use "42 Nowhere Road"'));
+    fireEvent.click(await screen.findByRole('option', { name: /Use "42 Nowhere Road"/ }));
 
     expect(onSelect).toHaveBeenCalledWith(
       expect.objectContaining({ placeId: '', street: '42 Nowhere Road', formattedAddress: '42 Nowhere Road' }),

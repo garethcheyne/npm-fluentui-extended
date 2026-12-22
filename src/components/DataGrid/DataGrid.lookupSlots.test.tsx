@@ -73,7 +73,7 @@ describe('lookup dropdown header and footer', () => {
     renderGrid({});
     await search('basin');
 
-    expect(await screen.findByText('BASINMIX')).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: /BASINMIX/ })).toBeInTheDocument();
     expect(screen.getAllByText('Category').length).toBeGreaterThan(1); // the column header, and the dropdown's
     await waitFor(() => expect(screen.getByText('2 records')).toBeInTheDocument());
   });
@@ -95,7 +95,7 @@ describe('lookup dropdown header and footer', () => {
   it('hides a header or footer set to null', async () => {
     renderGrid({ lookupHeader: null, lookupFooter: null });
     await search('basin');
-    await screen.findByText('BASINMIX');
+    await screen.findByRole('option', { name: /BASINMIX/ });
     expect(screen.queryByText('2 records')).toBeNull();
   });
 
@@ -123,7 +123,7 @@ describe('lookupMinSearch', () => {
     renderGrid({ searchLookup, lookupMinSearch: 0 });
     await userEvent.setup().click(screen.getByPlaceholderText('Search…'));
 
-    expect(await screen.findByText('BASINMIX')).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: /BASINMIX/ })).toBeInTheDocument();
     expect(await screen.findByText('2 records')).toBeInTheDocument();
     expect(searchLookup.mock.calls[0][0]).toBe('');
   });
@@ -139,11 +139,11 @@ describe('lookupMinSearch', () => {
     const searchLookup = vi.fn(async (text: string) => OPTIONS.filter((o) => o.text.includes(text.toUpperCase())));
     renderGrid({ searchLookup, lookupMinSearch: 0 });
     const user = await search('mix');
-    await waitFor(() => expect(screen.queryByText('BASINADD')).toBeNull());
-    expect(screen.getByText('BASINMIX')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('option', { name: /BASINADD/ })).toBeNull());
+    expect(screen.getByRole('option', { name: /BASINMIX/ })).toBeInTheDocument();
 
     await user.clear(screen.getByPlaceholderText('Search…'));
-    expect(await screen.findByText('BASINADD')).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: /BASINADD/ })).toBeInTheDocument();
   });
 
   it('lists afresh for the row as it is now each time it opens', async () => {
@@ -153,17 +153,17 @@ describe('lookupMinSearch', () => {
     const input = screen.getByPlaceholderText('Search…');
 
     await user.click(input);
-    await screen.findByText('BASINMIX');
+    await screen.findByRole('option', { name: /BASINMIX/ });
     await user.type(input, 'mix');
     await waitFor(() => expect(searchLookup).toHaveBeenCalledWith('mix', expect.anything()));
 
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByText('BASINMIX')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('option', { name: /BASINMIX/ })).toBeNull());
     searchLookup.mockClear();
 
     await user.click(document.body);
     await user.click(input);
-    await screen.findByText('BASINMIX');
+    await screen.findByRole('option', { name: /BASINMIX/ });
     expect(searchLookup.mock.calls[0][0]).toBe('');
   });
 
@@ -188,7 +188,7 @@ describe('lookupMinSearch', () => {
       </FluentProvider>,
     );
     await userEvent.setup().click(await screen.findByText('CURRENT'));
-    expect(await screen.findByText('BASINMIX')).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: /BASINMIX/ })).toBeInTheDocument();
     expect(searchLookup.mock.calls[0][0]).toBe('');
   });
 });

@@ -4,7 +4,25 @@
 
 ## Unreleased
 
-**DataGrid groups** (enhancements F1–F6, so DataGrid can replace ProductQuoteGrid's Task → Group grid)
+## 2026.12.23
+
+**Lookup looks like the native Dynamics dropdown**
+
+- 🎨 The typed text is **bold** in each name and string `secondaryText`, as in Dynamics. Names are now
+  regular weight, not semibold. `highlightMatch={false}` turns the bolding off.
+- 🎨 The empty message is left-aligned body text, and the default is now `No records found.`
+  (was `No results found`).
+- 🎨 The `header` is a plain grey bar (the hatched pattern is gone), and the `footer` divider runs the
+  full width, with body-size text. Docs and skill: a single-table lookup has no header; the footer
+  holds **+ New** and **Advanced**.
+
+**Packaging: unused components are dropped from consumers' bundles**
+
+- 📦 `"sideEffects": false`, and the ESM build is one file per component with shared chunks (was one
+  file). A bundler now keeps only the components an app imports: an app that uses Lookup and
+  QueryBuilder dropped about 310 KB (minified). CommonJS is unchanged: one file per entry.
+
+**DataGrid groups** (enhancements F1–F6, so DataGrid can replace an app's own two-level Task → Group grid)
 
 - ✨ **`getGroupSortValue(ctx)`** orders the bands at every level by a value per band (a stored
   task number at depth 0, the group name at depth 1), whatever the rows are sorted by. Numbers

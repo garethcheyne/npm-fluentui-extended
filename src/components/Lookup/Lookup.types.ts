@@ -75,6 +75,11 @@ export interface LookupProps extends Omit<InputProps, 'onChange' | 'value'> {
   loading?: boolean;
   /** Message to display when no results found */
   noResultsMessage?: string;
+  /**
+   * Bold the part of each name and string secondary text that matches the search,
+   * as a native Dynamics lookup does. Defaults to `true`.
+   */
+  highlightMatch?: boolean;
   /** Whether to allow clearing the selection */
   clearable?: boolean;
   /**

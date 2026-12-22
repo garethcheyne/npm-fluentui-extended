@@ -8,8 +8,8 @@
 
 | Project | Grid code |
 |---|---|
-| **PriceListGrid** | `HNAU-Dynamics365-ProductManagmentToolkit\ProductManagmentToolkit\ProductManagmentToolkit.Assets\React-PriceListGrid\src\components\PricelistGrid.tsx` and `PricelistGrid\` |
-| **ProductQuoteGrid** | `HNAU-Dynamics365-ProductQuoteGrid\ProductQuoteGrid\ProductQuoteGrid.Assets\Scripts\hnc_\App\ProductGrid\src\components\ProductGrid\` (`ProductGrid.tsx` is ~230KB) |
+| **PriceListGrid** | (separate project repository) and `PricelistGrid\` |
+| **ProductQuoteGrid** | (separate project repository) (`ProductGrid.tsx` is ~230KB) |
 
 This document lists what DataGrid already covers, what it was missing, and the order to build it in. Both grids were compared against the DataGrid source as it stood on the date above.
 
