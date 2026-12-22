@@ -276,6 +276,8 @@ export const OwnerLookup: React.FC<OwnerLookupProps> = ({
       header={typeFilterHeader}
       open={open}
       onRecordClick={onOwnerClick ? (option) => onOwnerClick(option.data as OwnerRecord) : undefined}
+      // onOwnerClick is documented as a click
+      openRecordOn="click"
       showHoverCard={showHoverCard}
       renderHoverCard={renderHoverCard}
       hoverCardActions={cardActions}

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FluentProvider, webLightTheme } from '@fluentui/react-components';
 import { Lookup } from './Lookup';
@@ -243,5 +243,94 @@ describe('the heading', () => {
     renderLookup({ options: [], header: 'Accounts', noResultsMessage: 'No records found.' });
     expect(screen.getByText('No records found.')).toBeInTheDocument();
     expect(screen.queryByText('Accounts')).toBeNull();
+  });
+});
+
+describe('opening the selected record', () => {
+  const RECORD: LookupOption = { key: 'a1', text: 'Contoso', entityName: 'account', recordId: 'a1' };
+
+  function renderSelected(props: Partial<React.ComponentProps<typeof Lookup>> = {}) {
+    return render(
+      <FluentProvider theme={webLightTheme}>
+        <Lookup options={[RECORD]} selectedOption={RECORD} {...props} />
+      </FluentProvider>,
+    );
+  }
+
+  it('opens on double-click by default, and a single click does nothing', () => {
+    const onRecordClick = vi.fn();
+    renderSelected({ onRecordClick });
+    const value = screen.getByRole('link', { name: 'Contoso' });
+
+    fireEvent.click(value);
+    expect(onRecordClick).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).toBeNull();
+
+    fireEvent.doubleClick(value);
+    expect(onRecordClick).toHaveBeenCalledWith(RECORD);
+  });
+
+  it('opens on a single click when asked', () => {
+    const onRecordClick = vi.fn();
+    renderSelected({ onRecordClick, openRecordOn: 'click' });
+    fireEvent.click(screen.getByRole('link', { name: 'Contoso' }));
+    expect(onRecordClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens on Enter', () => {
+    const onRecordClick = vi.fn();
+    renderSelected({ onRecordClick });
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Contoso' }), { key: 'Enter' });
+    expect(onRecordClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('can be turned off', () => {
+    const onRecordClick = vi.fn();
+    renderSelected({ onRecordClick, openRecordOn: 'none' });
+    expect(screen.queryByRole('link')).toBeNull();
+    fireEvent.doubleClick(screen.getByText('Contoso'));
+    expect(onRecordClick).not.toHaveBeenCalled();
+  });
+
+  describe('built-in navigation', () => {
+    const win = window as unknown as { Xrm?: unknown };
+    afterEach(() => {
+      delete win.Xrm;
+      vi.restoreAllMocks();
+    });
+
+    it('opens a Dynamics dialog for target dialog', () => {
+      const navigateTo = vi.fn();
+      win.Xrm = { Navigation: { navigateTo, openForm: vi.fn() } };
+      renderSelected({ openRecordTarget: 'dialog' });
+      fireEvent.doubleClick(screen.getByRole('link', { name: 'Contoso' }));
+      expect(navigateTo).toHaveBeenCalledWith(
+        { pageType: 'entityrecord', entityName: 'account', entityId: 'a1' },
+        expect.objectContaining({ target: 2 }),
+      );
+    });
+
+    it('opens the form in a new window for target newTab', () => {
+      const openForm = vi.fn();
+      win.Xrm = { Navigation: { openForm } };
+      renderSelected({ openRecordTarget: 'newTab' });
+      fireEvent.doubleClick(screen.getByRole('link', { name: 'Contoso' }));
+      expect(openForm).toHaveBeenCalledWith({ entityName: 'account', entityId: 'a1', openInNewWindow: true });
+    });
+
+    it('opens the form in this window by default', () => {
+      const openForm = vi.fn();
+      win.Xrm = { Navigation: { openForm } };
+      renderSelected();
+      fireEvent.doubleClick(screen.getByRole('link', { name: 'Contoso' }));
+      expect(openForm).toHaveBeenCalledWith({ entityName: 'account', entityId: 'a1', openInNewWindow: false });
+    });
+
+    it('opens a new tab without Xrm for target newTab', () => {
+      const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+      renderSelected({ openRecordTarget: 'newTab' });
+      fireEvent.doubleClick(screen.getByRole('link', { name: 'Contoso' }));
+      expect(open).toHaveBeenCalledWith(expect.stringContaining('etn=account'), '_blank', 'noopener');
+    });
   });
 });

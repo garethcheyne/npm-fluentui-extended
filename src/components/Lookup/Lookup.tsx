@@ -59,6 +59,52 @@ function highlightText(text: React.ReactNode, search: string, className?: string
   return parts;
 }
 
+type XrmNavigation = {
+  openForm?: (options: { entityName: string; entityId: string; openInNewWindow?: boolean }) => unknown;
+  navigateTo?: (pageInput: object, navigationOptions?: object) => unknown;
+};
+
+/** `Xrm` of this window, or of the parent when the control runs in a web resource frame. */
+function findXrmNavigation(): XrmNavigation | undefined {
+  const lookIn = (w: Window | null | undefined) => {
+    try {
+      return (w as (Window & { Xrm?: { Navigation?: XrmNavigation } }) | null | undefined)?.Xrm?.Navigation;
+    } catch {
+      return undefined; // a parent on another origin
+    }
+  };
+  return lookIn(window) ?? (window.parent !== window ? lookIn(window.parent) : undefined);
+}
+
+/**
+ * Open a Dynamics record: in this window (as a native lookup), in a Dynamics dialog over the page,
+ * or in a new tab. Without `Xrm` it builds the `main.aspx` link itself, and a dialog becomes a tab.
+ */
+function openDynamicsRecord(
+  entityName: string,
+  recordId: string,
+  target: 'sameWindow' | 'dialog' | 'newTab',
+): void {
+  const navigation = findXrmNavigation();
+  if (target === 'dialog' && navigation?.navigateTo) {
+    void navigation.navigateTo(
+      { pageType: 'entityrecord', entityName, entityId: recordId },
+      { target: 2, position: 1, width: { value: 80, unit: '%' }, height: { value: 80, unit: '%' } },
+    );
+    return;
+  }
+  if (navigation?.openForm) {
+    void navigation.openForm({ entityName, entityId: recordId, openInNewWindow: target !== 'sameWindow' });
+    return;
+  }
+  const url = new URL('/main.aspx', window.location.origin);
+  url.searchParams.set('pagetype', 'entityrecord');
+  url.searchParams.set('etn', entityName);
+  url.searchParams.set('id', recordId);
+  if (target === 'sameWindow') window.location.assign(url.toString());
+  else window.open(url.toString(), '_blank', 'noopener');
+}
+
 export const Lookup: React.FC<LookupProps> = ({
   id,
   options = [],
@@ -92,6 +138,8 @@ export const Lookup: React.FC<LookupProps> = ({
   entityImage,
   recordLinkAppearance = true,
   onRecordClick,
+  openRecordOn = 'doubleClick',
+  openRecordTarget = 'sameWindow',
   // Size prop for matching other FluentUI controls (small = 24px, medium = 32px)
   size = 'medium',
   // Multi-select props
@@ -790,32 +838,35 @@ export const Lookup: React.FC<LookupProps> = ({
         onRecordClick(option);
         return;
       }
-
       const entityName = option.entityName;
       const recordId = option.recordId ?? option.key;
       if (!entityName || !recordId || typeof window === 'undefined') return;
-
-      const xrm = (window as Window & {
-        Xrm?: {
-          Navigation?: {
-            openForm?: (options: { entityName: string; entityId: string }) => unknown;
-          };
-        };
-      }).Xrm;
-
-      if (xrm?.Navigation?.openForm) {
-        void xrm.Navigation.openForm({ entityName, entityId: recordId });
-        return;
-      }
-
-      const url = new URL('/main.aspx', window.location.origin);
-      url.searchParams.set('pagetype', 'entityrecord');
-      url.searchParams.set('etn', entityName);
-      url.searchParams.set('id', recordId);
-      window.location.assign(url.toString());
+      openDynamicsRecord(entityName, recordId, openRecordTarget);
     },
-    [onRecordClick],
+    [onRecordClick, openRecordTarget],
   );
+  /**
+   * Props that make a selected value open its record: on click or double-click (`openRecordOn`),
+   * and on Enter when focused. With double-click a single click is swallowed, so the first click
+   * of the pair does not open the dropdown and replace the value with the search box.
+   */
+  const recordLinkProps = (option: LookupOption): React.HTMLAttributes<HTMLSpanElement> => {
+    if (openRecordOn === 'none' || !(onRecordClick || canAutoNavigateRecord(option))) return {};
+    const open = (event: React.SyntheticEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      handleRecordActivate(option);
+    };
+    return {
+      role: 'link',
+      tabIndex: 0,
+      onClick: openRecordOn === 'click' ? open : (event) => event.stopPropagation(),
+      onDoubleClick: openRecordOn === 'doubleClick' ? open : undefined,
+      onKeyDown: (event) => {
+        if (event.key === 'Enter' || event.key === ' ') open(event);
+      },
+    };
+  };
   const hasRestHoverCard = React.useCallback(
     (option: LookupOption) => {
       if (!showHoverCard) return false;
@@ -901,27 +952,7 @@ export const Lookup: React.FC<LookupProps> = ({
                   // Clicking a resolved record opens it, the way a Dynamics lookup does.
                   // Without a handler the click falls through to the wrapper and opens
                   // the dropdown, so the link styling is never a dead end.
-                  onClick={
-                    (onRecordClick || canAutoNavigateRecord(opt))
-                      ? (event) => {
-                          event.stopPropagation();
-                          handleRecordActivate(opt);
-                        }
-                      : undefined
-                  }
-                  role={onRecordClick || canAutoNavigateRecord(opt) ? 'link' : undefined}
-                  tabIndex={onRecordClick || canAutoNavigateRecord(opt) ? 0 : undefined}
-                  onKeyDown={
-                    (onRecordClick || canAutoNavigateRecord(opt))
-                      ? (event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            handleRecordActivate(opt);
-                          }
-                        }
-                      : undefined
-                  }
+                  {...recordLinkProps(opt)}
                 >
                   {displayTextOf(opt)}
                 </span>
@@ -935,27 +966,7 @@ export const Lookup: React.FC<LookupProps> = ({
                     // Clicking a resolved record opens it, the way a Dynamics lookup does.
                     // Without a handler the click falls through to the wrapper and opens
                     // the dropdown, so the link styling is never a dead end.
-                    onClick={
-                      (onRecordClick || canAutoNavigateRecord(opt))
-                        ? (event) => {
-                            event.stopPropagation();
-                            handleRecordActivate(opt);
-                          }
-                        : undefined
-                    }
-                    role={onRecordClick || canAutoNavigateRecord(opt) ? 'link' : undefined}
-                    tabIndex={onRecordClick || canAutoNavigateRecord(opt) ? 0 : undefined}
-                    onKeyDown={
-                      (onRecordClick || canAutoNavigateRecord(opt))
-                        ? (event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              handleRecordActivate(opt);
-                            }
-                          }
-                        : undefined
-                    }
+                    {...recordLinkProps(opt)}
                   >
                     {displayTextOf(opt)}
                   </span>

@@ -172,10 +172,25 @@ export interface LookupProps extends Omit<InputProps, 'onChange' | 'value'> {
    */
   recordLinkAppearance?: boolean;
   /**
-   * Called when the selected value is clicked at rest - use it to open the record.
-   * Without it the click falls through to opening the dropdown as before.
+   * Called instead of the built-in navigation when the selected value is opened (see
+   * `openRecordOn`) - use it to open the record your own way. Without it a value with an
+   * `entityName` opens its Dynamics record (see `openRecordTarget`).
    */
   onRecordClick?: (option: LookupOption) => void;
+  /**
+   * What opens the selected record from its value: `'doubleClick'` (default), `'click'`, or
+   * `'none'` to turn it off. Enter on the focused value opens it too, unless `'none'`.
+   *
+   * With `'doubleClick'` a single click on the value does nothing, so the first click of the
+   * pair does not open the dropdown and swap the value for the search box.
+   */
+  openRecordOn?: 'doubleClick' | 'click' | 'none';
+  /**
+   * Where the built-in navigation opens a record: `'sameWindow'` (default, as a native lookup),
+   * `'dialog'` (a Dynamics modal over the page, `Xrm.Navigation.navigateTo`), or `'newTab'`.
+   * Outside Dynamics (no `Xrm`) `'dialog'` opens a new tab.
+   */
+  openRecordTarget?: 'sameWindow' | 'dialog' | 'newTab';
 
   // ─────────────────────────────────────────────────────────────────────────────
   // MULTI-SELECT MODE

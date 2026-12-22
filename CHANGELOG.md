@@ -4,6 +4,19 @@
 
 ## Unreleased
 
+## 2026.12.25
+
+**Opening the selected record**
+
+- ✨ `openRecordOn`: what opens a Lookup's selected record from its value: `'doubleClick'` (default),
+  `'click'`, or `'none'`. Enter on the focused value opens it too. With `'doubleClick'` a single click on
+  the value does nothing, so the first click no longer opens the dropdown.
+- ✨ `openRecordTarget`: where the built-in navigation opens it: `'sameWindow'` (default), `'dialog'`
+  (`Xrm.Navigation.navigateTo` as a modal) or `'newTab'`. `Xrm` is also found on the parent window, for a
+  control in a web resource frame.
+- ⚠️ A Lookup's selected record used to open on a single click; it now opens on a double-click. Pass
+  `openRecordOn="click"` for the old behaviour. DataGrid lookup cells and OwnerLookup keep a single click.
+
 ## 2026.12.24
 
 **Lookup measured against the native Dynamics lookup**

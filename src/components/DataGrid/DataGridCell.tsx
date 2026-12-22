@@ -557,6 +557,8 @@ function LookupCell<T extends DataGridRow>({
         onRecordClick={
           column.onRecordClick ? () => column.onRecordClick?.(resolved, ctx) : undefined
         }
+        // A grid cell opens its reference on a single click, as the cells around it
+        openRecordOn="click"
         loading={searching}
         size="small"
         appearance="filled-darker"
