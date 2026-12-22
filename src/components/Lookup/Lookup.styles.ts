@@ -26,9 +26,11 @@ export const useLookupStyles = makeStyles({
       borderRightColor: 'transparent',
       borderBottomColor: 'transparent',
       borderLeftColor: 'transparent',
-      // Focus thickens the underline to 2px; kept at 1 the text does not shift
-      borderBottomWidth: '1px',
       paddingLeft: '0',
+    },
+    // No focus bar either: an inline value has no field for it to underline
+    [`& ${field}::after`]: {
+      display: 'none',
     },
   },
 
@@ -55,47 +57,114 @@ export const useLookupStyles = makeStyles({
   // Selected badges appear INSIDE the input field, inline with the search input
   // ─────────────────────────────────────────────────────────────────────────────
 
-  /** Outer wrapper that looks like an input field */
+  /**
+   * Outer wrapper that looks like an input field.
+   *
+   * Measured against a native Dynamics lookup: 32px high, no inner padding of
+   * its own (the badges area and the search button carry the spacing), and the
+   * search button flush with the right edge.
+   */
   tagInputWrapper: {
+    position: 'relative',
     display: 'flex',
     alignItems: 'center',
     width: '100%',
     minHeight: '32px',
-    paddingLeft: '8px',
-    paddingRight: '4px',
+    paddingLeft: '0',
+    paddingRight: '0',
     backgroundColor: tokens.colorNeutralBackground1,
     borderRadius: tokens.borderRadiusMedium,
     border: `1px solid ${tokens.colorNeutralStroke1}`,
     boxSizing: 'border-box',
     cursor: 'text',
-    gap: '4px',
+    gap: '0',
 
     ':hover': {
       border: `1px solid ${tokens.colorNeutralStroke1Hover}`,
     },
 
-    // Bottom accent only, matching the filled variant and native Dynamics
+    /**
+     * The focus underline, drawn the way Fluent's Input and the native lookup draw it.
+     *
+     * A bar under the field that grows out from the middle, instead of a thicker
+     * bottom border: changing the border's width moves the text by a pixel the
+     * moment the field takes focus. The box is as tall as the corner radius and
+     * clipped to its last 2px, so the bar follows the rounded corners.
+     */
+    '::after': {
+      content: '""',
+      position: 'absolute',
+      left: '-1px',
+      right: '-1px',
+      bottom: '-1px',
+      height: `max(2px, ${tokens.borderRadiusMedium})`,
+      boxSizing: 'border-box',
+      borderBottom: `2px solid ${tokens.colorCompoundBrandStroke}`,
+      borderBottomLeftRadius: tokens.borderRadiusMedium,
+      borderBottomRightRadius: tokens.borderRadiusMedium,
+      clipPath: 'inset(calc(100% - 2px) 0 0 0)',
+      transform: 'scaleX(0)',
+      // One 200ms ease each way, as the native field (Fluent's Input differs)
+      transitionProperty: 'transform',
+      transitionDuration: tokens.durationNormal,
+      transitionTimingFunction: 'ease',
+      pointerEvents: 'none',
+    },
+
     ':focus-within': {
-      borderBottomColor: tokens.colorCompoundBrandStroke,
-      borderBottomWidth: '2px',
       outline: 'none',
+    },
+
+    ':focus-within::after': {
+      transform: 'scaleX(1)',
     },
   },
 
+  /**
+   * Filled, the way a field on a Dynamics form is drawn: a grey fill and no border.
+   *
+   * Focus is signalled by the underline alone. Swapping the fill to white or
+   * ringing the control in blue both make it look like it changed type
+   * mid-interaction, and hover changes nothing.
+   */
   tagInputWrapperFilled: {
     backgroundColor: tokens.colorNeutralBackground3,
-    border: `1px solid transparent`,
+    border: 'none',
 
-    /**
-     * Focus is signalled by the bottom accent alone, which is how a native Dynamics
-     * field behaves: the fill stays put and there is no full brand box. Swapping the
-     * background to white or ringing the control in blue both make it look like it
-     * changed type mid-interaction.
-     */
-    ':focus-within': {
-      borderBottomColor: tokens.colorCompoundBrandStroke,
-      borderBottomWidth: '2px',
+    ':hover': {
+      border: 'none',
     },
+
+    // No border to sit over, so the bar lines up with the fill itself
+    '::after': {
+      left: '0',
+      right: '0',
+      bottom: '0',
+    },
+  },
+
+  /**
+   * Disabled or read-only, filled: the native locked field keeps the same fill and
+   * no border, and loses only the search button and the remove buttons.
+   */
+  tagInputWrapperFilledLocked: {
+    backgroundColor: tokens.colorNeutralBackground3,
+    border: 'none',
+    cursor: 'default',
+    ':hover': {
+      border: 'none',
+    },
+    '::after': {
+      display: 'none',
+    },
+  },
+
+  /** The resting text (`---`) of an empty read-only field, where there is no input to hold it */
+  restText: {
+    paddingLeft: '8px',
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
+    color: tokens.colorNeutralForeground4,
   },
 
   /** Small size - 24px height to match FluentUI small controls */
@@ -114,7 +183,20 @@ export const useLookupStyles = makeStyles({
     '& input': {
       flexBasis: 0,
       minWidth: 0,
+      paddingLeft: 0,
+      paddingRight: 0,
     },
+  },
+
+  /** A dense control keeps its old, tighter spacing */
+  tagInputBadgesAreaSmall: {
+    paddingLeft: '0',
+    paddingRight: '0',
+  },
+
+  tagInputIconsSmall: {
+    width: 'auto',
+    minHeight: 0,
   },
 
   tagInputWrapperDisabled: {
@@ -126,7 +208,12 @@ export const useLookupStyles = makeStyles({
     },
   },
 
-  /** Inner container for badges - allows wrapping */
+  /**
+   * Inner container for badges - allows wrapping.
+   *
+   * The 4px on the left is the badge's inset from the field's edge in a native
+   * lookup; the search text adds its own 8px to that, for the native 12px.
+   */
   tagInputBadgesArea: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -136,6 +223,8 @@ export const useLookupStyles = makeStyles({
     minWidth: 0,
     paddingTop: '2px',
     paddingBottom: '2px',
+    paddingLeft: '4px',
+    paddingRight: '4px',
   },
 
   /** The actual text input inside the tag input */
@@ -145,10 +234,14 @@ export const useLookupStyles = makeStyles({
     border: 'none',
     outline: 'none',
     backgroundColor: 'transparent',
+    fontFamily: 'inherit',
     fontSize: tokens.fontSizeBase300,
     lineHeight: tokens.lineHeightBase300,
     color: tokens.colorNeutralForeground1,
-    padding: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    paddingLeft: '8px',
+    paddingRight: '8px',
     margin: 0,
 
     '::placeholder': {
@@ -161,25 +254,37 @@ export const useLookupStyles = makeStyles({
     },
   },
 
-  /** Icons container on the right side of tag input */
+  /** The search button's square at the right-hand end, as in a native lookup */
   tagInputIcons: {
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'stretch',
+    width: '32px',
+    minHeight: '30px',
     gap: '2px',
     flexShrink: 0,
     marginLeft: 'auto',
+    color: tokens.colorNeutralForeground3,
   },
 
-  /** Badge rendered inside the tag-input (Dynamics style) */
+  /**
+   * Badge rendered inside the tag-input (Dynamics style).
+   *
+   * Body-size text, as the native lookup's resolved record: the icon, name and
+   * remove button carry their own padding, so the badge has none.
+   */
   inlineBadge: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: '4px',
-    padding: '2px 4px 2px 4px',
+    gap: '0',
+    height: '24px',
+    padding: '0',
+    boxSizing: 'border-box',
     backgroundColor: tokens.colorBrandBackground2,
     borderRadius: tokens.borderRadiusMedium,
-    fontSize: tokens.fontSizeBase200,
-    lineHeight: tokens.lineHeightBase200,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase300,
     maxWidth: '180px',
     flexShrink: 0,
   },
@@ -190,27 +295,30 @@ export const useLookupStyles = makeStyles({
     flexShrink: 1,
   },
 
-  /** Entity icon inside the inline badge */
+  /** Entity icon inside the inline badge: 6px before it and 4px after, as native */
   inlineBadgeIcon: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '16px',
-    height: '16px',
+    // At least the glyph's 14px; an avatar or image a little larger still fits
+    minWidth: '14px',
+    minHeight: '14px',
+    paddingLeft: '6px',
+    paddingRight: '4px',
     flexShrink: 0,
     fontSize: '14px',
-    color: tokens.colorBrandForeground1,
+    color: tokens.colorBrandForegroundLink,
   },
 
-  /** Badge text - shown in link color */
+  /** Badge text - a link, underlined at rest as a native lookup's resolved record */
   inlineBadgeText: {
-    color: tokens.colorBrandForeground1,
+    color: tokens.colorBrandForegroundLink,
     cursor: 'pointer',
     flex: '1 1 auto',
     minWidth: 0,
-    ':hover': {
-      textDecorationLine: 'underline',
-    },
+    paddingLeft: '4px',
+    paddingRight: '4px',
+    textDecorationLine: 'underline',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
@@ -221,29 +329,28 @@ export const useLookupStyles = makeStyles({
   inlineBadgeTextPlain: {
     color: tokens.colorNeutralForeground1,
     cursor: 'default',
-    ':hover': {
-      textDecorationLine: 'none',
-    },
+    textDecorationLine: 'none',
   },
 
-  /** Dismiss button inside the inline badge */
+  /** Dismiss button inside the inline badge: 22 by 24, the glyph off-centre to the left */
   inlineBadgeDismiss: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '16px',
-    height: '16px',
-    padding: 0,
+    width: '22px',
+    height: '24px',
+    boxSizing: 'border-box',
+    padding: '0 8px 0 4px',
     border: 'none',
-    borderRadius: tokens.borderRadiusCircular,
+    borderRadius: tokens.borderRadiusMedium,
     backgroundColor: 'transparent',
     cursor: 'pointer',
-    color: tokens.colorBrandForeground1,
+    color: tokens.colorBrandForegroundLink,
     flexShrink: 0,
 
     ':hover': {
-      backgroundColor: tokens.colorNeutralBackground1Hover,
-      color: tokens.colorBrandForeground1,
+      backgroundColor: tokens.colorBrandBackground2Hover,
+      color: tokens.colorBrandForegroundLinkHover,
     },
   },
 
@@ -252,11 +359,9 @@ export const useLookupStyles = makeStyles({
    * plain input text - it doubles as the affordance for opening the record.
    */
   inputSelectedText: {
-    color: tokens.colorBrandForeground1,
+    color: tokens.colorBrandForegroundLink,
     cursor: 'pointer',
-    ':hover': {
-      textDecorationLine: 'underline',
-    },
+    textDecorationLine: 'underline',
   },
 
   /** Entity icon shown before the value, matching the Dynamics lookup rest state */
@@ -318,8 +423,8 @@ export const useLookupStyles = makeStyles({
     zIndex: 1000000,
     backgroundColor: tokens.colorNeutralBackground1,
     borderRadius: tokens.borderRadiusMedium,
-    boxShadow: tokens.shadow2,
-    border: `1px solid ${tokens.colorNeutralStroke1}`,
+    // A native lookup's flyout: lifted by its shadow alone, with no border
+    boxShadow: tokens.shadow16,
     boxSizing: 'border-box',
     overflow: 'hidden',
   },
@@ -335,13 +440,28 @@ export const useLookupStyles = makeStyles({
     overflow: 'hidden',
   },
 
+  /** Rows run edge to edge inside a 4px gutter, with no gap between them, as native */
   optionsList: {
     display: 'flex',
     flexDirection: 'column',
-    padding: '4px',
-    gap: '2px',
+    paddingTop: '0',
+    paddingBottom: '0',
+    paddingLeft: '4px',
+    paddingRight: '4px',
+    gap: '0',
   },
 
+  /** Without a header above it the first row would touch the flyout's top edge */
+  optionsListNoHeader: {
+    paddingTop: '4px',
+  },
+
+  /**
+   * A result row: 48px with a secondary line, 32px without, as native.
+   *
+   * The entity icon brings its own 32px column, so a row with one starts at the
+   * edge (`optionWithIcon`); a row without keeps 12px to line its text up.
+   */
   option: {
     display: 'flex',
     flexDirection: 'row',
@@ -350,42 +470,52 @@ export const useLookupStyles = makeStyles({
     paddingTop: '6px',
     paddingBottom: '6px',
     paddingLeft: '12px',
-    paddingRight: '8px',
+    paddingRight: '4px',
     cursor: 'pointer',
-    borderRadius: tokens.borderRadiusNone,
+    borderRadius: tokens.borderRadiusMedium,
     backgroundColor: 'transparent',
     border: 'none',
     width: '100%',
     overflow: 'hidden',
     textAlign: 'left',
-    gap: '10px',
-    minHeight: '40px',
+    gap: '0',
+    minHeight: '32px',
 
+    // Native rows darken to #ebebeb, a step past the field's own grey
     '&:hover': {
-      backgroundColor: tokens.colorNeutralBackground1Hover,
+      backgroundColor: tokens.colorNeutralBackground1Selected,
     },
 
+    // Keyboard focus is a black ring just inside the row, with no fill
     '&:focus': {
-      backgroundColor: tokens.colorNeutralBackground1Hover,
-      outline: `2px solid ${tokens.colorBrandStroke1}`,
+      outline: 'none',
+    },
+    '&:focus-visible': {
+      outline: `2px solid ${tokens.colorStrokeFocus2}`,
       outlineOffset: '-2px',
     },
   },
 
+  optionWithIcon: {
+    paddingLeft: '0',
+  },
+
+  /** The entity icon's 32px column, level with the name line */
   optionIcon: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '24px',
-    height: '24px',
-    fontSize: '20px',
+    width: '32px',
+    height: '20px',
+    // The native glyph's size; a Fluent icon (1em) follows it
+    fontSize: '14px',
     flexShrink: 0,
     color: tokens.colorNeutralForeground1,
-    marginTop: '0px', // Centered on single text row
+    marginTop: '0px',
   },
 
   optionIconWithSecondary: {
-    marginTop: '6px', // Centered between text + secondaryText rows
+    marginTop: '8px', // Centred on the name and secondary lines together
   },
 
   optionContent: {
@@ -393,33 +523,45 @@ export const useLookupStyles = makeStyles({
     flexDirection: 'column',
     flex: '1 1 auto',
     minWidth: 0,
-    gap: '2px',
+    gap: '0',
   },
 
+  /**
+   * The details chevron: a 30px square around a 14px glyph, centred on the row
+   * (the negative margin lifts it over the row's 6px padding on a one-line row).
+   */
   optionExpandButton: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '24px',
-    height: '24px',
+    width: '30px',
+    height: '30px',
     marginLeft: 'auto',
-    marginTop: '2px',
+    marginTop: '-5px',
     flexShrink: 0,
     cursor: 'pointer',
-    borderRadius: tokens.borderRadiusSmall,
+    borderRadius: tokens.borderRadiusMedium,
     backgroundColor: 'transparent',
     border: 'none',
-    color: tokens.colorNeutralForeground3,
+    fontSize: '14px',
+    color: tokens.colorNeutralForeground1,
     transition: 'transform 0.2s ease',
 
     '&:hover': {
-      backgroundColor: tokens.colorNeutralBackground1Hover,
-      color: tokens.colorNeutralForeground1,
+      backgroundColor: 'transparent',
+      color: tokens.colorBrandForeground1,
+    },
+    '&:active': {
+      color: tokens.colorBrandForegroundLink,
     },
   },
 
   optionExpandButtonExpanded: {
     transform: 'rotate(180deg)',
+  },
+
+  optionExpandButtonWithSecondary: {
+    marginTop: '3px', // Centred on the 48px two-line row
   },
 
   /** Chevron and indent of a hierarchical row; the indent itself is an inline margin. */
@@ -430,6 +572,7 @@ export const useLookupStyles = makeStyles({
     width: '20px',
     height: '20px',
     flexShrink: 0,
+    marginRight: '4px',
     color: tokens.colorNeutralForeground3,
     borderRadius: tokens.borderRadiusSmall,
     transition: 'transform 0.15s ease',
@@ -453,7 +596,7 @@ export const useLookupStyles = makeStyles({
   },
 
   optionHighlighted: {
-    backgroundColor: tokens.colorNeutralBackground1Hover,
+    backgroundColor: tokens.colorNeutralBackground1Selected,
   },
 
   optionSelected: {
@@ -493,7 +636,7 @@ export const useLookupStyles = makeStyles({
   optionSecondaryText: {
     fontSize: tokens.fontSizeBase200,
     fontWeight: tokens.fontWeightRegular,
-    color: tokens.colorNeutralForeground2,
+    color: tokens.colorNeutralForeground3,
     lineHeight: tokens.lineHeightBase200,
   },
 
@@ -533,27 +676,36 @@ export const useLookupStyles = makeStyles({
     fontWeight: tokens.fontWeightSemibold,
   },
 
-  // Left-aligned body text, as a native Dynamics lookup's "No records found."
+  /**
+   * Left-aligned body text, as a native lookup's "No records found." and its
+   * "Type to search or press Enter to browse": 48px, the text on a 32px line.
+   */
   noResults: {
-    padding: '12px',
+    marginTop: '4px',
+    padding: '8px',
     color: tokens.colorNeutralForeground1,
     fontSize: tokens.fontSizeBase300,
+    lineHeight: '32px',
   },
 
   headerWrapper: {
-    padding: '2px',
+    padding: '4px',
     backgroundColor: tokens.colorNeutralBackground1,
   },
 
+  /** The table-name bar of a native lookup: 32px, the lightest grey, text 8px in */
   header: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
+    boxSizing: 'border-box',
     borderRadius: tokens.borderRadiusMedium,
-    padding: '6px 12px',
-    minHeight: '24px',
-    // Plain grey, as the "Results from:" bar of a native Dynamics lookup
-    backgroundColor: tokens.colorNeutralBackground3,
+    padding: '0 8px',
+    minHeight: '32px',
+    backgroundColor: tokens.colorNeutralBackground2,
+    fontSize: tokens.fontSizeBase300,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground1,
     gap: '8px',
   },
 
@@ -562,15 +714,18 @@ export const useLookupStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground1,
   },
 
+  /** Small-text actions ("New", "Advanced lookup") under a full-width rule */
   footer: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: '4px 8px',
-    minHeight: '32px',
-    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+    boxSizing: 'border-box',
+    padding: '8px 10px',
+    minHeight: '41px',
+    borderTop: `1px solid ${tokens.colorNeutralStroke1}`,
     backgroundColor: tokens.colorNeutralBackground1,
-    fontSize: tokens.fontSizeBase300,
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: '24px',
     color: tokens.colorNeutralForeground1,
     gap: '8px',
   },
@@ -665,6 +820,7 @@ export const useLookupStyles = makeStyles({
     width: '24px',
     height: '24px',
     flexShrink: 0,
+    marginRight: '8px',
   },
 
   optionCheckboxWithSecondary: {

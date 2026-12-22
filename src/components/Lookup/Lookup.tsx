@@ -67,6 +67,8 @@ export const Lookup: React.FC<LookupProps> = ({
   onOptionSelect,
   onSearchChange,
   placeholder = 'Search...',
+  restPlaceholder,
+  onBrowse,
   loading = false,
   noResultsMessage = 'No records found.',
   highlightMatch = true,
@@ -483,6 +485,10 @@ export const Lookup: React.FC<LookupProps> = ({
             } else {
               handleSelectOption(filteredOptions[highlightedIndex]);
             }
+          } else if (onBrowse && !readOnly) {
+            // Nothing to pick: Enter asks the host for the full list, as a native lookup
+            if (!isOpen) openDropdown();
+            onBrowse();
           }
           break;
 
@@ -564,8 +570,22 @@ export const Lookup: React.FC<LookupProps> = ({
       editingSelection,
       searchText,
       handleSearchChange,
+      onBrowse,
     ]
   );
+
+  /**
+   * Whether the pointer or focus is on the field, for `restPlaceholder`.
+   * Focus is tracked on the wrapper, so moving between the input and its badges
+   * does not count as leaving.
+   */
+  const [isHovered, setIsHovered] = React.useState(false);
+  const [hasFocusWithin, setHasFocusWithin] = React.useState(false);
+  const handleWrapperBlur = React.useCallback((e: React.FocusEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHasFocusWithin(false);
+  }, []);
+  const isIdle = disabled || readOnly || (!isHovered && !hasFocusWithin);
+  const shownPlaceholder = restPlaceholder !== undefined && isIdle ? restPlaceholder : placeholder;
 
   // Handle input focus — open the dropdown
   const handleFocus = React.useCallback(
@@ -636,7 +656,8 @@ export const Lookup: React.FC<LookupProps> = ({
        * unreachable. So it flips above the field, and either way it is told
        * how much room it actually has rather than assuming.
        */
-      const GAP = 4;
+      // A native lookup's flyout sits 1px off its field
+      const GAP = 1;
       // Keeps the list clear of the very edge of the window.
       const MARGIN = 8;
       const spaceBelow = ownerWin.innerHeight - rect.bottom - GAP - MARGIN;
@@ -825,23 +846,29 @@ export const Lookup: React.FC<LookupProps> = ({
     [multiSelect, selectedOptions, onOptionsSelect, onOptionSelect]
   );
 
+  const isFilled = appearance === 'filled-darker' || appearance === 'filled-lighter';
+
   return (
     <div className={mergeClasses(styles.root, inline && styles.inline, className)}>
       <div
         className={mergeClasses(
           lookupClassNames.field,
           styles.tagInputWrapper,
-          appearance === 'filled-darker' || appearance === 'filled-lighter'
-            ? styles.tagInputWrapperFilled
-            : undefined,
+          isFilled ? styles.tagInputWrapperFilled : undefined,
           size === 'small' ? styles.tagInputWrapperSmall : undefined,
-          disabled ? styles.tagInputWrapperDisabled : undefined
+          disabled ? styles.tagInputWrapperDisabled : undefined,
+          // A locked field on a Dynamics form keeps its fill: only the means to change it go
+          (disabled || readOnly) && isFilled ? styles.tagInputWrapperFilledLocked : undefined
         )}
         ref={inputWrapperRef}
         onClick={handleWrapperClick}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+        onFocus={() => setHasFocusWithin(true)}
+        onBlur={handleWrapperBlur}
       >
         {/* Badges area - contains selected items as badges */}
-        <div className={styles.tagInputBadgesArea}>
+        <div className={mergeClasses(styles.tagInputBadgesArea, size === 'small' && styles.tagInputBadgesAreaSmall)}>
           {badgeItems.map((opt) => withHoverCard(
             opt,
             <span
@@ -942,7 +969,7 @@ export const Lookup: React.FC<LookupProps> = ({
                   onClick={(e) => handleBadgeDismiss(opt.key, e)}
                   aria-label={`Remove ${opt.text}`}
                 >
-                  <DismissRegular fontSize={12} />
+                  <DismissRegular fontSize={10} />
                 </button>
               )}
             </span>,
@@ -956,6 +983,11 @@ export const Lookup: React.FC<LookupProps> = ({
             </span>
           )}
 
+          {/* A read-only field with no value shows the resting text, as a native locked field */}
+          {readOnly && badgeItems.length === 0 && restPlaceholder !== undefined && (
+            <span className={styles.restText}>{restPlaceholder}</span>
+          )}
+
           {/* Text input for searching */}
           {(showTextInput || (badgeItems.length === 0 && !readOnly)) && (
             <input
@@ -967,7 +999,7 @@ export const Lookup: React.FC<LookupProps> = ({
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}
               onFocus={handleFocus}
-              placeholder={badgeItems.length > 0 ? '' : placeholder}
+              placeholder={badgeItems.length > 0 ? '' : shownPlaceholder}
               disabled={disabled}
               aria-expanded={isOpen}
               aria-haspopup={hierarchical ? 'tree' : 'listbox'}
@@ -981,8 +1013,8 @@ export const Lookup: React.FC<LookupProps> = ({
 
         {/* Icons on the right. Suppressed when read-only: a search glyph beside a
             value nobody can change reads as a control that is simply broken. */}
-        {!readOnly && (loading || searchIcon === 'always' || isOpen || badgeItems.length === 0) && (
-          <span className={styles.tagInputIcons}>
+        {!readOnly && !disabled && (loading || searchIcon === 'always' || isOpen || badgeItems.length === 0) && (
+          <span className={mergeClasses(styles.tagInputIcons, size === 'small' && styles.tagInputIconsSmall)}>
             {loading ? (
               <Spinner size="tiny" />
             ) : (
@@ -1018,7 +1050,8 @@ export const Lookup: React.FC<LookupProps> = ({
               role={hierarchical ? 'tree' : 'listbox'}
               aria-labelledby={lookupId}
             >
-              {header && (
+              {/* A native lookup heads its results only: "No records found." stands alone */}
+              {header && (loading || filteredOptions.length > 0) && (
                 <div className={styles.headerWrapper}>
                   <div className={styles.header}>{header}</div>
                 </div>
@@ -1031,7 +1064,7 @@ export const Lookup: React.FC<LookupProps> = ({
                 <div className={styles.noResults}>{noResultsMessage}</div>
               ) : (
                 <div className={styles.optionsContainer}>
-                  <div className={styles.optionsList}>
+                  <div className={mergeClasses(styles.optionsList, !header && styles.optionsListNoHeader)}>
                     {filteredOptions.map((option, index) => {
                       const isExpanded = expandedKeys.has(option.key);
                       const hasDetails = option.details && option.details.length > 0;
@@ -1076,6 +1109,7 @@ export const Lookup: React.FC<LookupProps> = ({
                           aria-busy={isLoadingChildren || undefined}
                           className={mergeClasses(
                             styles.option,
+                            !!option.icon && styles.optionWithIcon,
                             index === highlightedIndex && styles.optionHighlighted,
                             isSelected && styles.optionSelected,
                             (option.disabled || isDisabledByMax) && styles.optionDisabled
@@ -1157,6 +1191,7 @@ export const Lookup: React.FC<LookupProps> = ({
                               tabIndex={-1}
                               className={mergeClasses(
                                 styles.optionExpandButton,
+                                !!option.secondaryText && styles.optionExpandButtonWithSecondary,
                                 isExpanded && styles.optionExpandButtonExpanded
                               )}
                               onClick={handleExpandClick}

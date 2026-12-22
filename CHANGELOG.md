@@ -4,6 +4,33 @@
 
 ## Unreleased
 
+## 2026.12.24
+
+**Lookup measured against the native Dynamics lookup**
+
+- 🎨 Filled field: no border, text 12px in, the search button in a 32px square flush right, and the search
+  icon in `colorNeutralForeground3`. Hovering a filled field no longer draws a border.
+- 🎨 Focus draws Fluent's underline (a 2px `colorCompoundBrandStroke` bar that grows from the middle)
+  instead of thickening the bottom border, so the text no longer moves a pixel on focus.
+- 🎨 Selected record: a 24px badge with body-size text in `colorBrandForegroundLink`, underlined at rest;
+  the icon has 6px before it and 4px after; the remove button is 22 by 24 with a 10px glyph.
+- 🎨 Dropdown: 1px below the field, `shadow16` and no border; the header is a 32px
+  `colorNeutralBackground2` bar; rows run with no gap, 48px with a secondary line, with a 4px radius and a
+  32px icon column; secondary text is `colorNeutralForeground3`; the footer has `8px 10px` padding,
+  12px text and a `colorNeutralStroke1` divider.
+- 🎨 Rows hover and highlight in `colorNeutralBackground1Selected`; keyboard focus is a 2px
+  `colorStrokeFocus2` ring just inside the row, on `:focus-visible` only. The details chevron is a 30px
+  square centred on the row, `colorBrandForeground1` on hover.
+- 🎨 The focus underline takes 200ms with `ease` both ways, as the native field.
+- 🎨 "No records found." is a 48px line (8px padding, 32px line height) and has no header above it.
+- 🎨 A disabled or read-only filled field keeps its fill and loses only the search and remove buttons.
+- ✨ `restPlaceholder`: text shown while the field is empty and idle (not hovered or focused, or not
+  editable), as the native `---`; `placeholder` shows on hover and focus. An empty read-only field
+  shows it too.
+- ✨ `onBrowse`: called when Enter is pressed with no result highlighted, so a host can list nothing until
+  the user types or asks to browse, as the native lookup.
+- Size `small` keeps its earlier, tighter spacing.
+
 ## 2026.12.23
 
 **Lookup looks like the native Dynamics dropdown**

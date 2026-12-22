@@ -183,3 +183,65 @@ describe('editSelectionOnBackspace', () => {
     expect(input.value).toBe('');
   });
 });
+
+describe('native resting text and browsing', () => {
+  function renderField(props: Partial<React.ComponentProps<typeof Lookup>> = {}) {
+    return render(
+      <FluentProvider theme={webLightTheme}>
+        <Lookup options={OPTIONS} placeholder="Look for Account" restPlaceholder="---" {...props} />
+      </FluentProvider>
+    );
+  }
+
+  it('shows the resting text until the pointer or focus reaches the field', () => {
+    renderField();
+    const input = screen.getByRole('textbox') as HTMLInputElement;
+    expect(input.placeholder).toBe('---');
+
+    fireEvent.mouseEnter(input.parentElement!.parentElement!);
+    expect(input.placeholder).toBe('Look for Account');
+
+    fireEvent.mouseLeave(input.parentElement!.parentElement!);
+    expect(input.placeholder).toBe('---');
+
+    fireEvent.focus(input);
+    expect(input.placeholder).toBe('Look for Account');
+  });
+
+  it('keeps the prompt all the time when no resting text is given', () => {
+    renderField({ restPlaceholder: undefined });
+    expect((screen.getByRole('textbox') as HTMLInputElement).placeholder).toBe('Look for Account');
+  });
+
+  it('shows the resting text in an empty read-only field, which has no input', () => {
+    renderField({ readOnly: true });
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText('---')).toBeTruthy();
+  });
+
+  it('asks the host to browse on Enter when no result is highlighted', () => {
+    const onBrowse = vi.fn();
+    const onOptionSelect = vi.fn();
+    renderField({ options: [], onBrowse, onOptionSelect });
+    const input = screen.getByRole('textbox');
+    fireEvent.focus(input);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onBrowse).toHaveBeenCalledTimes(1);
+    expect(onOptionSelect).not.toHaveBeenCalled();
+  });
+
+  it('does not browse from a read-only field', () => {
+    const onBrowse = vi.fn();
+    renderField({ readOnly: true, selectedOption: OPTIONS[0], onBrowse });
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(onBrowse).not.toHaveBeenCalled();
+  });
+});
+
+describe('the heading', () => {
+  it('stands over results only, not over the empty message', () => {
+    renderLookup({ options: [], header: 'Accounts', noResultsMessage: 'No records found.' });
+    expect(screen.getByText('No records found.')).toBeInTheDocument();
+    expect(screen.queryByText('Accounts')).toBeNull();
+  });
+});

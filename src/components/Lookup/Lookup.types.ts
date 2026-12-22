@@ -71,6 +71,23 @@ export interface LookupProps extends Omit<InputProps, 'onChange' | 'value'> {
   onSearchChange?: (searchText: string) => void;
   /** Placeholder text when no selection */
   placeholder?: string;
+  /**
+   * Shown instead of `placeholder` while the field is empty and idle: not hovered,
+   * not focused, or not editable at all.
+   *
+   * A native Dynamics field shows `---` until the pointer or focus reaches it,
+   * and only then its prompt ("Look for Account"). Unset, `placeholder` shows
+   * all the time, as before.
+   */
+  restPlaceholder?: string;
+  /**
+   * Called when Enter is pressed in the search box with no result highlighted.
+   *
+   * A native Dynamics lookup lists nothing until the user types or presses Enter
+   * ("Type to search or press Enter to browse"); this is the Enter. The host
+   * fetches and passes in the full list.
+   */
+  onBrowse?: () => void;
   /** Whether the lookup is loading options */
   loading?: boolean;
   /** Message to display when no results found */
